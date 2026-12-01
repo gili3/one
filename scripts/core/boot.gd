@@ -21,6 +21,7 @@ var _city = null
 var _props = null
 var _daynight = null
 var _minimap = null
+var _vehicles = null
 var _player: Node3D = null
 
 
@@ -46,6 +47,7 @@ func _ready() -> void:
     var player_s = _load_script("res://scripts/player/player.gd")
     var cam_s = _load_script("res://scripts/camera/third_person_camera.gd")
     var touch_s = _load_script("res://scripts/ui/touch_controls.gd")
+    var veh_s = _load_script("res://scripts/vehicles/vehicle_manager.gd")
 
     _setup_environment()
 
@@ -130,6 +132,17 @@ func _ready() -> void:
         _minimap.player = _player
         _minimap.cam_rig = rig
         layer.add_child(_minimap)
+
+    if veh_s != null and _player != null and rig != null:
+        _vehicles = veh_s.new()
+        _vehicles.player = _player
+        _vehicles.rig = rig
+        _vehicles.touch = touch
+        _vehicles.daynight = _daynight
+        _vehicles.ui_layer = layer
+        add_child(_vehicles)
+        for f in _vehicles.failed:
+            _failed.append(f)
 
     var timer := Timer.new()
     timer.wait_time = 30.0

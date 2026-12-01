@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## اللاعب: مشي، جري، قفز. الاتجاه نسبة لاتجاه الكاميرا.
+## اللاعب: مشي، جري، قفز. الاتجاه نسبة لاتجاه الكاميرا. الشكل من character_model.gd
+## وإذا فشل تحميله يظهر شكل كبسولة بسيط بدلاً منه.
 
 const WALK_SPEED := 4.0
 const RUN_SPEED := 8.0
@@ -12,6 +13,7 @@ var controls = null  # عناصر اللمس (touch_controls.gd)
 var cam_rig = null   # الكاميرا (third_person_camera.gd)
 
 var _model: Node3D
+var _character = null
 
 
 func _ready() -> void:
@@ -26,6 +28,15 @@ func _ready() -> void:
     _model = Node3D.new()
     add_child(_model)
 
+    var char_s = load("res://scripts/player/character_model.gd")
+    if char_s != null and char_s is Script and char_s.can_instantiate():
+        _character = char_s.new()
+        _model.add_child(_character)
+    else:
+        _build_capsule_body()
+
+
+func _build_capsule_body() -> void:
     var body := MeshInstance3D.new()
     var body_mesh := CapsuleMesh.new()
     body_mesh.radius = 0.4
@@ -35,7 +46,6 @@ func _ready() -> void:
     body.material_override = _make_material(Color(0.15, 0.45, 0.8))
     _model.add_child(body)
 
-    # مكعب صغير في الأمام ليُظهر اتجاه النظر
     var nose := MeshInstance3D.new()
     var nose_mesh := BoxMesh.new()
     nose_mesh.size = Vector3(0.3, 0.2, 0.3)
@@ -81,3 +91,6 @@ func _physics_process(delta: float) -> void:
     if dir.length() > 0.1:
         var target_yaw := atan2(-dir.x, -dir.z)
         _model.rotation.y = lerp_angle(_model.rotation.y, target_yaw, minf(1.0, TURN_SPEED * delta))
+
+    if _character != null:
+        _character.animate(Vector2(velocity.x, velocity.z).length(), is_on_floor(), delta)
