@@ -3,14 +3,20 @@ extends Node3D
 ## تستمر اللعبة بدونها ويظهر اسمها على الشاشة بدل أن تتعطل كلها.
 
 const SaveService = preload("res://scripts/save/save_service.gd")
+const TIER_NAMES := ["منخفضة", "متوسطة", "عالية", "فائقة"]
 
 var _save: Dictionary = {}
 var _label: Label
+var _qbtn: Button
 var _fps: float = 60.0
+var _elapsed: float = 0.0
+var _low_fps_time: float = 0.0
+var _tier: int = 2
 var _failed: PackedStringArray = PackedStringArray()
 
 var _env: Environment
 var _sun: DirectionalLight3D
+var _gfx = null
 var _city = null
 var _props = null
 var _daynight = null
@@ -30,7 +36,9 @@ func _ready() -> void:
     Engine.max_fps = 60
     DisplayServer.screen_set_keep_on(true)
     _save = SaveService.load_game()
+    _tier = clampi(int(_save.get("quality", 2)), 0, 3)
 
+    var gfx_s = _load_script("res://scripts/environment/graphics_pack.gd")
     var city_s = _load_script("res://scripts/world/city_generator.gd")
     var props_s = _load_script("res://scripts/world/street_props.gd")
     var daynight_s = _load_script("res://scripts/environment/day_night.gd")
@@ -40,6 +48,14 @@ func _ready() -> void:
     var touch_s = _load_script("res://scripts/ui/touch_controls.gd")
 
     _setup_environment()
+
+    if gfx_s != null:
+        _gfx = gfx_s.new()
+        _gfx.env = _env
+        _gfx.sun = _sun
+        _gfx.viewport = get_viewport()
+        add_child(_gfx)
+        _gfx.apply_tier(_tier)
 
     if city_s != null:
         _city = city_s.new()
@@ -54,6 +70,8 @@ func _ready() -> void:
         _daynight = daynight_s.new()
         _daynight.env = _env
         _daynight.sun = _sun
+        if _gfx != null:
+            _daynight.sky_material = _gfx.sky_material
         if _city != null:
             _daynight.building_material = _city.building_material
         if _props != null:
@@ -75,6 +93,18 @@ func _ready() -> void:
     _label.offset_top = 30
     _label.add_theme_font_size_override("font_size", 34)
     layer.add_child(_label)
+
+    if _gfx != null:
+        _qbtn = Button.new()
+        _qbtn.position = Vector2(30.0, 300.0)
+        _qbtn.size = Vector2(260.0, 70.0)
+        _qbtn.focus_mode = Control.FOCUS_NONE
+        _qbtn.add_theme_font_size_override("font_size", 28)
+        _qbtn.pressed.connect(_on_quality_pressed)
+        layer.add_child(_qbtn)
+        _update_quality_text()
+        if touch != null:
+            touch.exclusion_rects.append(Rect2(Vector2(30.0, 300.0), Vector2(260.0, 70.0)))
 
     if player_s != null:
         _player = player_s.new()
@@ -127,9 +157,38 @@ func _setup_environment() -> void:
     add_child(_sun)
 
 
+func _update_quality_text() -> void:
+    if _qbtn != null:
+        _qbtn.text = "الجودة: " + TIER_NAMES[_tier]
+
+
+func _on_quality_pressed() -> void:
+    _tier = (_tier + 1) % 4
+    _save["quality"] = _tier
+    if _gfx != null:
+        _gfx.apply_tier(_tier)
+    _low_fps_time = 0.0
+    _update_quality_text()
+
+
 func _process(delta: float) -> void:
+    _elapsed += delta
     _fps = lerpf(_fps, float(Engine.get_frames_per_second()), 0.1)
     _save["play_time"] = float(_save.get("play_time", 0.0)) + delta
+
+    # خفض الجودة تلقائياً إذا بقي الأداء ضعيفاً (أقل من 30 إطاراً لمدة 8 ثوانٍ)
+    if _gfx != null and _tier > 0 and _elapsed > 6.0:
+        if _fps < 30.0:
+            _low_fps_time += delta
+            if _low_fps_time > 8.0:
+                _tier -= 1
+                _save["quality"] = _tier
+                _gfx.apply_tier(_tier)
+                _low_fps_time = 0.0
+                _update_quality_text()
+        else:
+            _low_fps_time = 0.0
+
     var lines: PackedStringArray = PackedStringArray()
     if _daynight != null:
         lines.append("الوقت: " + _daynight.time_text())

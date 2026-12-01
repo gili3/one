@@ -58,14 +58,9 @@ func build(city) -> void:
     trunk_mat.albedo_color = Color(0.45, 0.32, 0.2)
     _make_multimesh(unit, trunk_xf, trunk_mat)
 
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 0.5
-    crown_mesh.height = 1.0
-    crown_mesh.radial_segments = 8
-    crown_mesh.rings = 4
     var crown_mat := StandardMaterial3D.new()
-    crown_mat.albedo_color = Color(0.15, 0.5, 0.2)
-    _make_multimesh(crown_mesh, crown_xf, crown_mat)
+    crown_mat.albedo_color = Color(0.16, 0.48, 0.2)
+    _make_multimesh(unit, crown_xf, crown_mat)
 
 
 func _palm_ok(city, p: Vector3) -> bool:
@@ -81,7 +76,13 @@ func _add_lamp(pole_xf: Array, head_xf: Array, base: Vector3) -> void:
 func _add_palm(trunk_xf: Array, crown_xf: Array, base: Vector3, rng: RandomNumberGenerator) -> void:
     var h: float = rng.randf_range(5.0, 7.5)
     trunk_xf.append(Transform3D(Basis.from_scale(Vector3(0.5, h, 0.5)), base + Vector3(0.0, h * 0.5, 0.0)))
-    crown_xf.append(Transform3D(Basis.from_scale(Vector3(4.4, 1.6, 4.4)), base + Vector3(0.0, h + 0.3, 0.0)))
+    var c: Vector3 = base + Vector3(0.0, h, 0.0)
+    var phase: float = rng.randf_range(0.0, TAU)
+    for i in range(7):
+        var yaw: float = phase + float(i) * TAU / 7.0
+        var rot: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -0.4)
+        var center: Vector3 = c + rot * Vector3(0.0, 0.0, -1.7)
+        crown_xf.append(Transform3D(rot * Basis.from_scale(Vector3(0.8, 0.06, 3.4)), center))
 
 
 func _make_multimesh(mesh: Mesh, xforms: Array, material: Material) -> void:

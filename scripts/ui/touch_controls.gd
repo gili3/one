@@ -8,6 +8,7 @@ const SPLIT := 0.4  # الجزء الأيسر من الشاشة لعصا الح�
 const DEAD_ZONE := 0.15
 
 var move_vector := Vector2.ZERO
+var exclusion_rects: Array = []
 var running := false
 
 var _move_index := -1
@@ -66,6 +67,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_press(index: int, pos: Vector2) -> void:
+    for r in exclusion_rects:
+        var rect: Rect2 = r
+        if rect.has_point(pos):
+            return
     var vp := get_viewport_rect().size
     if pos.distance_to(_jump_center()) <= BTN_RADIUS * 1.3:
         _jump_index = index

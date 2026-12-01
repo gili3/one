@@ -49,6 +49,7 @@ var _b_xf: Array = []
 var _b_col: Array = []
 var _side_xf: Array = []
 var _dash_xf: Array = []
+var _xwalk_xf: Array = []
 
 
 func _ready() -> void:
@@ -99,18 +100,22 @@ func _district_for(i: int, j: int) -> int:
 
 func _build_ground() -> void:
     var size := Vector3(4000.0, 1.0, 4000.0)
-    _add_visual_box(Vector3(0.0, -0.5, 0.0), size, Color(0.85, 0.74, 0.55))
+    var ground_mat := ShaderMaterial.new()
+    ground_mat.shader = _load_shader("res://shaders/ground.gdshader")
+    _add_visual_box(Vector3(0.0, -0.5, 0.0), size, Color(0.85, 0.74, 0.55), ground_mat)
     _add_collider(Vector3(0.0, -0.5, 0.0), size)
 
 
 func _build_roads() -> void:
     var length: float = float(grid_n) * pitch + road_width
     var asphalt := Color(0.17, 0.17, 0.19)
+    var road_mat: Material = _make_asphalt_material(asphalt)
     for k in range(grid_n + 1):
         var line: float = float(k) * pitch - half_extent
-        _add_visual_box(Vector3(0.0, 0.02, line), Vector3(length, 0.04, road_width), asphalt)
-        _add_visual_box(Vector3(line, 0.02, 0.0), Vector3(road_width, 0.04, length), asphalt)
+        _add_visual_box(Vector3(0.0, 0.02, line), Vector3(length, 0.04, road_width), asphalt, road_mat)
+        _add_visual_box(Vector3(line, 0.02, 0.0), Vector3(road_width, 0.04, length), asphalt, road_mat)
         _add_dashes(line)
+    _build_crosswalks()
 
 
 func _add_dashes(line: float) -> void:
@@ -128,7 +133,7 @@ func _add_dashes(line: float) -> void:
 func _build_highway() -> void:
     var start: float = half_extent + road_width * 0.5
     var length: float = 1500.0
-    _add_visual_box(Vector3(start + length * 0.5, 0.02, 0.0), Vector3(length, 0.04, 20.0), Color(0.15, 0.15, 0.17))
+    _add_visual_box(Vector3(start + length * 0.5, 0.02, 0.0), Vector3(length, 0.04, 20.0), Color(0.15, 0.15, 0.17), _make_asphalt_material(Color(0.15, 0.15, 0.17)))
     var x: float = start + 5.0
     while x < start + length:
         _dash_xf.append(Transform3D(Basis.from_scale(Vector3(5.0, 0.02, 0.4)), Vector3(x, 0.05, 0.0)))
@@ -280,9 +285,11 @@ func _flush_multimeshes() -> void:
     building_material = _make_building_material()
     _make_multimesh(unit, _b_xf, _b_col, building_material, true)
 
-    var side_mat := StandardMaterial3D.new()
-    side_mat.albedo_color = Color(0.62, 0.6, 0.57)
-    _make_multimesh(unit, _side_xf, [], side_mat, false)
+    _make_multimesh(unit, _side_xf, [], _make_asphalt_material(Color(0.62, 0.6, 0.57)), false)
+
+    var xwalk_mat := StandardMaterial3D.new()
+    xwalk_mat.albedo_color = Color(0.9, 0.9, 0.88)
+    _make_multimesh(unit, _xwalk_xf, [], xwalk_mat, false)
 
     var dash_mat := StandardMaterial3D.new()
     dash_mat.albedo_color = Color(0.95, 0.9, 0.6)
@@ -290,8 +297,12 @@ func _flush_multimeshes() -> void:
 
 
 func _make_building_material() -> ShaderMaterial:
-    var shader := Shader.new()
-    shader.code = BUILDING_SHADER
+    var shader: Shader = null
+    if ResourceLoader.exists("res://shaders/building.gdshader"):
+        shader = load("res://shaders/building.gdshader")
+    if shader == null:
+        shader = Shader.new()
+        shader.code = BUILDING_SHADER
     var mat := ShaderMaterial.new()
     mat.shader = shader
     mat.set_shader_parameter("night", 0.0)
@@ -316,16 +327,54 @@ func _make_multimesh(mesh: Mesh, xforms: Array, colors: Array, material: Materia
     add_child(inst)
 
 
-func _add_visual_box(pos: Vector3, size: Vector3, color: Color) -> void:
+func _add_visual_box(pos: Vector3, size: Vector3, color: Color, material: Material = null) -> void:
     var mi := MeshInstance3D.new()
     var mesh := BoxMesh.new()
     mesh.size = size
     mi.mesh = mesh
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = color
-    mi.material_override = mat
+    if material != null:
+        mi.material_override = material
+    else:
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = color
+        mi.material_override = mat
     mi.position = pos
     add_child(mi)
+
+
+func _load_shader(path: String) -> Shader:
+    var shader: Shader = null
+    if ResourceLoader.exists(path):
+        shader = load(path)
+    if shader == null:
+        shader = Shader.new()
+        shader.code = "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(0.6, 0.5, 0.35); }"
+    return shader
+
+
+func _make_asphalt_material(tint: Color) -> ShaderMaterial:
+    var mat := ShaderMaterial.new()
+    mat.shader = _load_shader("res://shaders/asphalt.gdshader")
+    mat.set_shader_parameter("tint", tint)
+    return mat
+
+
+func _build_crosswalks() -> void:
+    var half_r: float = road_width * 0.5
+    for i in range(grid_n + 1):
+        for j in range(grid_n + 1):
+            var ix: float = float(i) * pitch - half_extent
+            var iz: float = float(j) * pitch - half_extent
+            for s in range(10):
+                var off: float = (float(s) - 4.5) * 1.5
+                if i < grid_n:
+                    _xwalk_xf.append(Transform3D(Basis.from_scale(Vector3(3.0, 0.02, 0.7)), Vector3(ix + half_r + 2.5, 0.05, iz + off)))
+                if i > 0:
+                    _xwalk_xf.append(Transform3D(Basis.from_scale(Vector3(3.0, 0.02, 0.7)), Vector3(ix - half_r - 2.5, 0.05, iz + off)))
+                if j < grid_n:
+                    _xwalk_xf.append(Transform3D(Basis.from_scale(Vector3(0.7, 0.02, 3.0)), Vector3(ix + off, 0.05, iz + half_r + 2.5)))
+                if j > 0:
+                    _xwalk_xf.append(Transform3D(Basis.from_scale(Vector3(0.7, 0.02, 3.0)), Vector3(ix + off, 0.05, iz - half_r - 2.5)))
 
 
 func _add_collider(pos: Vector3, size: Vector3) -> void:
