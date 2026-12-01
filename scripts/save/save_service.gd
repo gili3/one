@@ -71,7 +71,7 @@ static func save_game(data: Dictionary) -> bool:
         if _try_read(SAVE_DIR + FILE_MAIN) != null:
             if dir.file_exists(FILE_BACKUP):
                 dir.remove(FILE_BACKUP)
-            dir.copy(FILE_MAIN, FILE_BACKUP)
+            dir.copy(SAVE_DIR + FILE_MAIN, SAVE_DIR + FILE_BACKUP)
         dir.remove(FILE_MAIN)
     return dir.rename(FILE_TEMP, FILE_MAIN) == OK
 

@@ -37,6 +37,8 @@ func _write_raw(name: String, text: String) -> void:
 
 
 func _initialize() -> void:
+    # ننتظر إطاراً واحداً: قبله لا تكون الشجرة جاهزة، فلا تُستدعى _ready للعقد المضافة إلى root
+    await process_frame
     test_all_scripts_parse()
     test_save_roundtrip()
     test_save_backup_recovery()

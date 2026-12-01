@@ -154,7 +154,7 @@ func _find_exit_position(car) -> Vector3:
         base + b.z * 3.8,
         base - b.z * 3.8,
     ]
-    var space := car.get_world_3d().direct_space_state
+    var space: PhysicsDirectSpaceState3D = car.get_world_3d().direct_space_state
     for c in candidates:
         var q := PhysicsShapeQueryParameters3D.new()
         q.shape = _exit_shape
