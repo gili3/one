@@ -440,7 +440,7 @@ func test_pedestrians() -> void:
         if k % 120 == 0:
             for i in range(peds_s.MAX):
                 var q: Vector3 = peds.walker(i)["pos"]
-                if absf(q.x) > city.half_extent or absf(q.z) > city.half_extent or q.is_nan():
+                if absf(q.x) > city.half_extent or absf(q.z) > city.half_extent or not q.is_finite():
                     inside = false
     _check(inside, "المشاة يبقون على الأرصفة داخل المدينة بعد دقيقة")
     var moved: Vector3 = peds.walker(0)["pos"]
