@@ -10,6 +10,12 @@ const GRID_N := 10
 const BLOCK := 70.0
 const ROAD := 16.0
 const MARGIN := 5.0
+const SEED := 20261201
+
+## بث الفيزياء: مصادمات المباني تُنشأ فقط للبلوكات القريبة من اللاعب وتُحرَّر عند الابتعاد
+## (بدل ~500 جسم دائم). المسافة تُقاس لأقرب حافة بلوك. الفرق بين الرقمين يمنع الإنشاء/الحذف المتكرر.
+const COLLIDE_RADIUS := 200.0
+const COLLIDE_RELEASE := 260.0
 
 const BUILDING_SHADER := """
 shader_type spatial;
@@ -45,6 +51,9 @@ var blocks: Array = []
 var building_material: ShaderMaterial = null
 
 var _rng := RandomNumberGenerator.new()
+var _cur: Array = []            # قطع البلوك/المجموعة قيد التوليد
+var _chunks: Dictionary = {}    # Vector2i(i, j) → قطع البلوك [{pos, size, color, solid}]
+var _live: Dictionary = {}      # Vector2i → StaticBody3D لمصادمات البلوكات النشطة
 var _b_xf: Array = []
 var _b_col: Array = []
 var _side_xf: Array = []
@@ -53,7 +62,6 @@ var _xwalk_xf: Array = []
 
 
 func _ready() -> void:
-    _rng.seed = 20261201
     half_extent = float(grid_n) * pitch * 0.5
     _build_ground()
     _build_roads()
@@ -138,7 +146,8 @@ func _build_highway() -> void:
     while x < start + length:
         _dash_xf.append(Transform3D(Basis.from_scale(Vector3(5.0, 0.02, 0.4)), Vector3(x, 0.05, 0.0)))
         x += 14.0
-    # محطة وقود على الطريق الصحراوي
+    # محطة وقود على الطريق الصحراوي (قطعة ثابتة: مصادمها دائم)
+    _cur = []
     var gx: float = start + 300.0
     _piece(gx, -28.0, 0.0, Vector3(14.0, 4.5, 9.0), Color(0.92, 0.92, 0.88), true)
     _piece(gx - 20.0, -16.0, 4.6, Vector3(18.0, 0.5, 10.0), Color(0.8, 0.2, 0.2), false)
@@ -147,9 +156,15 @@ func _build_highway() -> void:
             var px: float = gx - 20.0 + (-8.0 if a == 0 else 8.0)
             var pz: float = -16.0 + (-4.0 if b == 0 else 4.0)
             _piece(px, pz, 0.0, Vector3(0.6, 4.6, 0.6), Color(0.85, 0.85, 0.85), false)
+    _flatten(_cur, true)
 
 
 # ---------- البلوكات والمباني ----------
+
+## بذرة مستقلة لكل بلوك: نتيجة أي بلوك لا تعتمد على ترتيب توليد البلوكات الأخرى.
+func _block_seed(i: int, j: int) -> int:
+    return ((SEED * 73856093) ^ ((i + 1) * 19349663) ^ ((j + 1) * 83492791)) & 0x7FFFFFFF
+
 
 func _build_blocks() -> void:
     for i in range(grid_n):
@@ -159,6 +174,8 @@ func _build_blocks() -> void:
             var d: int = _district_for(i, j)
             blocks.append({"center": Vector2(cx, cz), "district": d})
             _side_xf.append(Transform3D(Basis.from_scale(Vector3(block_size, 0.06, block_size)), Vector3(cx, 0.03, cz)))
+            _rng.seed = _block_seed(i, j)
+            _cur = []
             match d:
                 District.DOWNTOWN:
                     _fill_downtown(cx, cz)
@@ -170,6 +187,8 @@ func _build_blocks() -> void:
                     _fill_residential(cx, cz)
                 District.INDUSTRIAL:
                     _fill_industrial(cx, cz)
+            _chunks[Vector2i(i, j)] = _cur
+            _flatten(_cur, false)
 
 
 func _fill_downtown(cx: float, cz: float) -> void:
@@ -247,11 +266,85 @@ func _fill_industrial(cx: float, cz: float) -> void:
 
 
 func _piece(x: float, z: float, y0: float, size: Vector3, color: Color, solid: bool) -> void:
-    var pos := Vector3(x, y0 + size.y * 0.5, z)
-    _b_xf.append(Transform3D(Basis.from_scale(size), pos))
-    _b_col.append(color)
-    if solid:
-        _add_collider(pos, size)
+    _cur.append({"pos": Vector3(x, y0 + size.y * 0.5, z), "size": size, "color": color, "solid": solid})
+
+
+## ينقل القطع إلى مصفوفات الرسم (MultiMesh واحد للكل). collide_now = مصادم دائم فوراً (للقطع الثابتة).
+func _flatten(pieces: Array, collide_now: bool) -> void:
+    for pc in pieces:
+        _b_xf.append(Transform3D(Basis.from_scale(pc["size"]), pc["pos"]))
+        _b_col.append(pc["color"])
+        if collide_now and pc["solid"]:
+            _add_collider(pc["pos"], pc["size"])
+
+
+# ---------- البلوكات كأجزاء (chunks) وبث الفيزياء ----------
+
+func block_pieces(i: int, j: int) -> Array:
+    return _chunks.get(Vector2i(i, j), [])
+
+
+func live_chunk_count() -> int:
+    return _live.size()
+
+
+## هل النقطة داخل مبنى صلب؟ (هامش أفقي 0.5 م لنصف قطر اللاعب). لا يشمل محطة الوقود.
+func is_solid_at(p: Vector3) -> bool:
+    var i: int = int(floorf((p.x + half_extent) / pitch))
+    var j: int = int(floorf((p.z + half_extent) / pitch))
+    if i < 0 or j < 0 or i >= grid_n or j >= grid_n:
+        return false
+    for pc in block_pieces(i, j):
+        if not pc["solid"]:
+            continue
+        var c: Vector3 = pc["pos"]
+        var h: Vector3 = (pc["size"] as Vector3) * 0.5
+        if absf(p.x - c.x) <= h.x + 0.5 and absf(p.z - c.z) <= h.z + 0.5 and p.y >= c.y - h.y - 0.5 and p.y <= c.y + h.y:
+            return true
+    return false
+
+
+func _chunk_distance(i: int, j: int, focus: Vector3) -> float:
+    var cx: float = (float(i) + 0.5) * pitch - half_extent
+    var cz: float = (float(j) + 0.5) * pitch - half_extent
+    var dx: float = maxf(absf(focus.x - cx) - block_size * 0.5, 0.0)
+    var dz: float = maxf(absf(focus.z - cz) - block_size * 0.5, 0.0)
+    return sqrt(dx * dx + dz * dz)
+
+
+## ينشئ مصادمات البلوكات القريبة (حتى max_new في الاستدعاء الواحد، و-1 = بلا حد) ويحرر البعيدة.
+## يُستدعى من اللعبة 4 مرات/ثانية، وبلا حد عند البداية أو بعد انتقال مفاجئ.
+func update_streaming(focus: Vector3, max_new: int = 4) -> void:
+    var made: int = 0
+    for i in range(grid_n):
+        for j in range(grid_n):
+            var key := Vector2i(i, j)
+            var dist: float = _chunk_distance(i, j, focus)
+            if _live.has(key):
+                if dist > COLLIDE_RELEASE:
+                    var old = _live[key]
+                    if is_instance_valid(old):
+                        old.queue_free()
+                    _live.erase(key)
+            elif dist <= COLLIDE_RADIUS and (max_new < 0 or made < max_new):
+                _live[key] = _make_chunk_body(i, j)
+                made += 1
+
+
+func _make_chunk_body(i: int, j: int) -> StaticBody3D:
+    var body := StaticBody3D.new()
+    body.name = "chunk_%d_%d" % [i, j]
+    for pc in block_pieces(i, j):
+        if not pc["solid"]:
+            continue
+        var shape := CollisionShape3D.new()
+        var box := BoxShape3D.new()
+        box.size = pc["size"]
+        shape.shape = box
+        shape.position = pc["pos"]
+        body.add_child(shape)
+    add_child(body)
+    return body
 
 
 # ---------- الألوان ----------

@@ -9,18 +9,44 @@ const SAVE_DIR := "user://"
 const SALT := "CITYONE-v1-integrity"
 
 
+const CURRENT_VERSION := 2
+
+
 static func default_data() -> Dictionary:
-    return {"version": 1, "money": 500, "play_time": 0.0, "last_saved": ""}
+    return {
+        "version": CURRENT_VERSION,
+        "money": 500,
+        "play_time": 0.0,
+        "last_saved": "",
+        "player_pos": [],  # [x, y, z] أو فارغة = نقطة البداية
+        "hour": 17.0,
+    }
+
+
+## يرقّي بيانات أي إصدار قديم إلى الإصدار الحالي. أضف خطوة جديدة هنا مع كل رفع للإصدار.
+## ملاحظة: JSON في Godot يحوّل كل الأعداد إلى float، لذلك نعيد المال إلى int هنا.
+static func migrate(data: Dictionary) -> Dictionary:
+    var v: int = int(data.get("version", 1))
+    if v < 2:
+        # v1 -> v2: إضافة الموضع والوقت (الجودة تُنقل إلى GameSettings في GameState)
+        if not data.has("player_pos"):
+            data["player_pos"] = []
+        if not data.has("hour"):
+            data["hour"] = 17.0
+        v = 2
+    data["version"] = v
+    data["money"] = int(data.get("money", 0))
+    return data
 
 
 static func load_game() -> Dictionary:
     var data = _try_read(SAVE_DIR + FILE_MAIN)
     if data != null:
-        return data
+        return migrate(data)
     data = _try_read(SAVE_DIR + FILE_BACKUP)
     if data != null:
         push_warning("[SaveService] الملف الرئيسي تالف، تمت الاستعادة من النسخة الاحتياطية.")
-        return data
+        return migrate(data)
     return default_data()
 
 

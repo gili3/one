@@ -4,8 +4,16 @@ config_version=5
 [application]
 
 config/name="CITY ONE"
-run/main_scene="res://scenes/boot.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[autoload]
+
+EventBus="*res://scripts/core/event_bus.gd"
+DB="*res://scripts/core/data_db.gd"
+Loc="*res://scripts/core/localization.gd"
+GameSettings="*res://scripts/core/game_settings.gd"
+GameState="*res://scripts/core/game_state.gd"
 
 [display]
 

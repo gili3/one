@@ -1,0 +1,102 @@
+{
+  "version": 2,
+  "types": {
+    "sedan": {
+      "max_speed": 30.0,
+      "accel": 12.0,
+      "grip": 38.0,
+      "handbrake_grip": 7.0,
+      "health": 100.0
+    },
+    "sport": {
+      "max_speed": 38.0,
+      "accel": 16.0,
+      "steer_rate": 1.9,
+      "grip": 34.0,
+      "handbrake_grip": 6.0,
+      "health": 80.0
+    },
+    "suv": {
+      "max_speed": 27.0,
+      "accel": 10.0,
+      "steer_rate": 1.5,
+      "grip": 42.0,
+      "handbrake_grip": 9.0,
+      "health": 140.0
+    },
+    "hatch": {
+      "max_speed": 26.0,
+      "accel": 13.0,
+      "steer_rate": 1.9,
+      "grip": 36.0,
+      "handbrake_grip": 6.5,
+      "health": 90.0
+    }
+  },
+  "spawns": [
+    {
+      "id": "car_red",
+      "x": 4.5,
+      "z": 22.0,
+      "heading": 0.0,
+      "color": "#bf1a1a",
+      "type": "sport"
+    },
+    {
+      "id": "car_white",
+      "x": -4.5,
+      "z": 48.0,
+      "heading": 180.0,
+      "color": "#ebebeb",
+      "type": "sedan"
+    },
+    {
+      "id": "car_black",
+      "x": 4.5,
+      "z": -30.0,
+      "heading": 0.0,
+      "color": "#141417",
+      "type": "suv"
+    },
+    {
+      "id": "car_silver",
+      "x": -4.5,
+      "z": -62.0,
+      "heading": 180.0,
+      "color": "#999ea8",
+      "type": "sedan"
+    },
+    {
+      "id": "car_blue",
+      "x": 35.0,
+      "z": 4.5,
+      "heading": -90.0,
+      "color": "#1a4099",
+      "type": "hatch"
+    },
+    {
+      "id": "car_gold",
+      "x": -35.0,
+      "z": -4.5,
+      "heading": 90.0,
+      "color": "#cca64c",
+      "type": "sport"
+    },
+    {
+      "id": "car_green",
+      "x": 70.0,
+      "z": -4.5,
+      "heading": 90.0,
+      "color": "#266640",
+      "type": "suv"
+    },
+    {
+      "id": "car_purple",
+      "x": -70.0,
+      "z": 4.5,
+      "heading": -90.0,
+      "color": "#802666",
+      "type": "hatch"
+    }
+  ]
+}

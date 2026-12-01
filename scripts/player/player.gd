@@ -8,12 +8,24 @@ const JUMP_VELOCITY := 7.0
 const ACCEL := 12.0
 const GRAVITY := 20.0
 const TURN_SPEED := 10.0
+const AIR_ACCEL := 4.0            # تحكم أضعف في الهواء
+const COYOTE_TIME := 0.10         # يُسمح بالقفز لحظة بعد مغادرة الحافة
+const JUMP_BUFFER := 0.12         # يُحفظ ضغط القفز لحظة قبل الهبوط
+const FALL_SAFE_SPEED := 13.0     # أقصى سرعة سقوط بلا ضرر (~4 أمتار)
+const FALL_DAMAGE_PER_MS := 8.0   # ضرر لكل م/ث فوق الحد الآمن
+
+const Vitals = preload("res://scripts/player/vitals.gd")
 
 var controls = null  # عناصر اللمس (touch_controls.gd)
 var cam_rig = null   # الكاميرا (third_person_camera.gd)
 
+var vitals = Vitals.new()
+
 var _model: Node3D
 var _character = null
+var _coyote: float = 0.0
+var _jump_buffer: float = 0.0
+var _was_on_floor: bool = true
 
 
 func _ready() -> void:
@@ -61,32 +73,68 @@ func _make_material(color: Color) -> StandardMaterial3D:
     return mat
 
 
+func take_damage(amount: float) -> void:
+    if vitals.dead:
+        return
+    vitals.take_damage(amount)
+    EventBus.health_changed.emit(vitals.health, vitals.armor)
+    if vitals.dead:
+        EventBus.player_died.emit()
+
+
+func respawn(pos: Vector3) -> void:
+    vitals.reset()
+    global_position = pos
+    velocity = Vector3.ZERO
+    EventBus.health_changed.emit(vitals.health, vitals.armor)
+    EventBus.player_respawned.emit()
+
+
+func emit_health() -> void:
+    EventBus.health_changed.emit(vitals.health, vitals.armor)
+
+
 func _physics_process(delta: float) -> void:
     var move_input := Vector2.ZERO
     var running := false
-    var wants_jump := false
     if controls != null:
-        move_input = controls.move_vector
-        running = controls.running
-        wants_jump = controls.consume_jump()
+        if controls.consume_jump():
+            _jump_buffer = JUMP_BUFFER
+        if not vitals.dead:
+            move_input = controls.move_vector
+            running = controls.running
+    if vitals.dead:
+        _jump_buffer = 0.0
 
     var yaw := 0.0
     if cam_rig != null:
         yaw = cam_rig.yaw
 
+    var on_floor := is_on_floor()
     var dir: Vector3 = Basis(Vector3.UP, yaw) * Vector3(move_input.x, 0.0, move_input.y)
     var speed := RUN_SPEED if running else WALK_SPEED
     var target_vel := dir * speed
-    var blend := minf(1.0, ACCEL * delta)
+    var blend := minf(1.0, (ACCEL if on_floor else AIR_ACCEL) * delta)
     velocity.x = lerpf(velocity.x, target_vel.x, blend)
     velocity.z = lerpf(velocity.z, target_vel.z, blend)
 
-    if not is_on_floor():
-        velocity.y -= GRAVITY * delta
-    elif wants_jump:
-        velocity.y = JUMP_VELOCITY
+    _jump_buffer = maxf(0.0, _jump_buffer - delta)
+    _coyote = COYOTE_TIME if on_floor else maxf(0.0, _coyote - delta)
 
+    if not on_floor:
+        velocity.y -= GRAVITY * delta
+    if _jump_buffer > 0.0 and _coyote > 0.0:
+        velocity.y = JUMP_VELOCITY
+        _jump_buffer = 0.0
+        _coyote = 0.0
+
+    var pre_vy: float = velocity.y
     move_and_slide()
+
+    # ضرر السقوط عند الهبوط بسرعة عالية
+    if is_on_floor() and not _was_on_floor and pre_vy < -FALL_SAFE_SPEED:
+        take_damage((-pre_vy - FALL_SAFE_SPEED) * FALL_DAMAGE_PER_MS)
+    _was_on_floor = is_on_floor()
 
     if dir.length() > 0.1:
         var target_yaw := atan2(-dir.x, -dir.z)

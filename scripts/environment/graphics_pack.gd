@@ -94,6 +94,9 @@ func _setup_sky() -> void:
     sky_material.shader = shader
     var sky := Sky.new()
     sky.sky_material = sky_material
+    # الإضاءة المحيطة من لون ثابت (AMBIENT_SOURCE_COLOR) فلا حاجة لخريطة إشعاع عالية الدقة؛
+    # الشيدر يستخدم TIME وقيماً متغيرة كل إطار فتُعاد كتابتها باستمرار. أصغر حجم يوفّر عمل GPU.
+    sky.radiance_size = Sky.RADIANCE_SIZE_32
     if env != null:
         env.background_mode = Environment.BG_SKY
         env.sky = sky
