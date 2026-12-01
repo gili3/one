@@ -1,42 +1,20 @@
-# Unity
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
+# Godot
+.godot/
+.import/
+*.translation
+export_credentials.cfg
+build/
 
-# IDE
-.vs/
-.idea/
-.vscode/
-*.csproj
-*.unityproj
-*.sln
-*.suo
-*.user
-*.pidb
-*.booproj
-*.svd
-
-# Android / builds
+# Android
 *.apk
 *.aab
-*.unitypackage
-*.app
-sysinfo.txt
-crashlytics-build.properties
-
-# Secrets - ممنوع رفعها
+*.idsig
 *.keystore
 *.jks
-*.alf
-*.ulf
-*.pem
-.env
+
+# IDE
+.vscode/
+.idea/
 
 # Termux
 .termux/

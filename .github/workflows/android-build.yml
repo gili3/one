@@ -1,4 +1,4 @@
-name: Android Build
+name: Android Build (Godot)
 
 on:
   workflow_dispatch:
@@ -9,51 +9,39 @@ concurrency:
   group: android-build-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  build:
-    name: Build APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h /
+env:
+  GODOT_VERSION: 4.7.2
+  EXPORT_NAME: CityOne
 
+jobs:
+  android:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check Unity license secret
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      - name: Setup Godot templates
         run: |
-          if [ -z "$UNITY_LICENSE" ]; then
-            echo "::error title=UNITY_LICENSE missing::أضف السر UNITY_LICENSE في Settings > Secrets and variables > Actions"
-            exit 1
-          fi
+          mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
+          mv /root/.config/godot ~/.config/godot || true
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable || true
 
-      - name: Cache Library
-        uses: actions/cache@v4
-        with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
-          restore-keys: |
-            Library-Android-
+      - name: Import project
+        run: godot --headless --verbose --import || true
 
-      - name: Build Android APK
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-        with:
-          targetPlatform: Android
-          buildMethod: CityOne.EditorTools.BuildScript.BuildAndroid
-          buildName: CityOne
-          androidExportType: androidPackage
-          versioning: None
+      - name: Export Android APK
+        run: |
+          mkdir -v -p build/android
+          godot --headless --verbose --export-debug "Android" build/android/${EXPORT_NAME}.apk
+          ls -la build/android
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: CityOne-Android-APK
-          path: build/Android/*.apk
+          path: build/android/*.apk
           if-no-files-found: error
