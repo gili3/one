@@ -35,6 +35,14 @@
   },
   "spawns": [
     {
+      "id": "car_start",
+      "x": 4.5,
+      "z": 10.0,
+      "heading": 0.0,
+      "color": "#e0b400",
+      "type": "sedan"
+    },
+    {
       "id": "car_red",
       "x": 4.5,
       "z": 22.0,

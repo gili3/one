@@ -154,7 +154,7 @@ func test_vehicle_data() -> void:
     var db_s = load("res://scripts/core/data_db.gd")
     var db = db_s.new()
     var spawns: Array = db.load_array("res://data/vehicles.json", "spawns")
-    _check(spawns.size() == 8, "vehicles.json فيه 8 سيارات")
+    _check(spawns.size() == 9, "vehicles.json فيه 9 سيارات (واحدة بجانب نقطة البداية)")
     var ok := true
     for sp in spawns:
         if not (sp.has("x") and sp.has("z") and sp.has("heading") and sp.has("color")):
@@ -318,6 +318,10 @@ func test_car_damage() -> void:
     _check(wrecked_count[0] == 1, "إشارة wrecked مرة واحدة فقط")
     car.repair()
     _check(not car.is_wrecked and is_equal_approx(car.health, 50.0), "repair تعيد السيارة سليمة")
+    car.global_position = Vector3.ZERO
+    _check(is_equal_approx(car.distance_from(Vector3(0.0, 0.0, 0.0)), 0.0), "داخل صندوق السيارة: المسافة 0")
+    _check(is_equal_approx(car.distance_from(Vector3(3.0, 0.0, 0.0)), 3.0 - car.HALF_W), "المسافة من الجانب تُقاس من الحافة")
+    _check(is_equal_approx(car.distance_from(Vector3(0.0, 0.0, 4.0)), 4.0 - car.HALF_L), "المسافة من الخلف تُقاس من الحافة")
     car.queue_free()
 
 

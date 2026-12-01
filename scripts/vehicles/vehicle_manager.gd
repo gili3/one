@@ -98,11 +98,11 @@ func _on_player_died() -> void:
 
 func _nearest_car():
     var best = null
-    var best_d: float = 4.0
+    var best_d: float = 3.5
     for c in _cars:
         if c.is_wrecked:
             continue
-        var d: float = player.global_position.distance_to(c.global_position)
+        var d: float = c.distance_from(player.global_position)
         if d < best_d:
             best_d = d
             best = c
@@ -255,3 +255,23 @@ func recover_from_fall() -> void:
     _car.global_transform = _car.home_transform
     _car.velocity = Vector3.ZERO
     _car.speed = 0.0
+
+
+func cars() -> Array:
+    return _cars
+
+
+func is_driving() -> bool:
+    return _car != null
+
+
+## أقرب مسافة (م) إلى سيارة سليمة، أو -1 إن لم توجد.
+func nearest_car_distance(from: Vector3) -> float:
+    var best: float = -1.0
+    for c in _cars:
+        if c.is_wrecked:
+            continue
+        var d: float = c.distance_from(from)
+        if best < 0.0 or d < best:
+            best = d
+    return best

@@ -14,6 +14,7 @@ const DISTRICT_COLORS := [
 var city = null
 var player: Node3D = null
 var cam_rig = null
+var vehicle_mgr = null  # يعرض السيارات كمربعات ملوّنة ليسهل إيجادها
 
 
 func _ready() -> void:
@@ -45,6 +46,16 @@ func _draw() -> void:
         var top_left: Vector2 = mid + (delta_pos - Vector2(bs, bs) * 0.5) * px
         var di: int = b["district"]
         draw_rect(Rect2(top_left, Vector2(bs, bs) * px), DISTRICT_COLORS[di])
+
+    if vehicle_mgr != null:
+        for car in vehicle_mgr.cars():
+            if car.is_wrecked or not is_instance_valid(car):
+                continue
+            var cd := Vector2(car.global_position.x, car.global_position.z) - center
+            var cp: Vector2 = mid + cd * px
+            cp = Vector2(clampf(cp.x, 8.0, MAP_SIZE - 8.0), clampf(cp.y, 8.0, MAP_SIZE - 8.0))
+            draw_rect(Rect2(cp - Vector2(7.0, 7.0), Vector2(14.0, 14.0)), Color(1, 1, 1))
+            draw_rect(Rect2(cp - Vector2(5.0, 5.0), Vector2(10.0, 10.0)), car.body_color)
 
     var yaw: float = 0.0
     if cam_rig != null:

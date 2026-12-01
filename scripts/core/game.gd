@@ -179,6 +179,8 @@ func _ready() -> void:
         _vehicles.daynight = _daynight
         _vehicles.ui_layer = layer
         add_child(_vehicles)
+        if _minimap != null:
+            _minimap.vehicle_mgr = _vehicles
         for f in _vehicles.failed:
             _failed.append(f)
 
@@ -331,6 +333,10 @@ func _process(delta: float) -> void:
         lines.append(Loc.tf("hud_time", [_daynight.time_text()]))
     if _city != null and _player != null:
         lines.append(_city.district_name_at(_player.global_position))
+    if _vehicles != null and _player != null and not _vehicles.is_driving():
+        var nd: float = _vehicles.nearest_car_distance(_player.global_position)
+        if nd >= 0.0:
+            lines.append(Loc.tf("hud_nearest_car", [int(nd)]))
     lines.append(Loc.tf("hud_fps", [int(_fps)]))
     lines.append(Loc.tf("hud_money", [GameState.get_money()]))
     if _failed.size() > 0:

@@ -11,7 +11,7 @@ const NIGHT_HOR := Color(0.03, 0.05, 0.12)
 const DAY_GROUND := Color(0.62, 0.55, 0.42)
 const NIGHT_GROUND := Color(0.02, 0.02, 0.04)
 const DAY_AMBIENT := Color(0.62, 0.62, 0.66)
-const NIGHT_AMBIENT := Color(0.09, 0.11, 0.22)
+const NIGHT_AMBIENT := Color(0.2, 0.23, 0.38)
 const SUN_DAY := Color(1.0, 0.96, 0.88)
 const SUN_DUSK := Color(1.0, 0.6, 0.35)
 const MOON := Color(0.55, 0.65, 1.0)
@@ -22,7 +22,7 @@ var sky_material = null
 var building_material = null
 var lamp_material = null
 var hour: float = 17.0
-var day_length_seconds: float = 480.0
+var day_length_seconds: float = 900.0
 
 
 func _ready() -> void:
@@ -71,7 +71,7 @@ func _apply() -> void:
 
     if sun != null:
         sun.rotation_degrees = Vector3(-maxf(elev, 10.0), (hour - 12.0) * 15.0, 0.0)
-        sun.light_energy = lerpf(0.2, 1.1, day_f)
+        sun.light_energy = lerpf(0.5, 1.1, day_f)
         sun.light_color = sun_col
 
     if building_material != null:

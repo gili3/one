@@ -5,6 +5,9 @@ extends CharacterBody3D
 const Phys = preload("res://scripts/vehicles/vehicle_physics.gd")
 
 const GRAVITY := 25.0
+const CULL_DIST := 300.0  # بعد هذه المسافة لا تُرسم السيارة (توفير نداءات رسم)
+const HALF_W := 0.95
+const HALF_L := 2.15
 const CRASH_MIN := 10.0  # فقدان سرعة مفاجئ (م/ث) يُعدّ اصطداماً مؤذياً للسائق
 
 ## يُطلَق عند اصطدام عنيف والسيارة مشغولة. intensity = السرعة المفقودة.
@@ -100,6 +103,7 @@ func _ready() -> void:
             mi.mesh = wheel
             mi.material_override = tire
             mi.rotation.z = PI * 0.5
+            mi.visibility_range_end = CULL_DIST
             spin.add_child(mi)
             _wheels.append(spin)
             if sz == 0:
@@ -115,6 +119,7 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> void:
     mi.mesh = mesh
     mi.material_override = mat
     mi.position = pos
+    mi.visibility_range_end = CULL_DIST
     _body.add_child(mi)
 
 
@@ -154,6 +159,14 @@ func set_lights(on: bool) -> void:
 
 func exit_position() -> Vector3:
     return global_position + global_transform.basis.x * 2.6 + Vector3(0.0, 0.3, 0.0)
+
+
+## المسافة الأفقية من نقطة إلى أقرب حافة لصندوق السيارة (0 = داخله).
+func distance_from(p: Vector3) -> float:
+    var local: Vector3 = global_transform.affine_inverse() * p
+    var dx: float = maxf(absf(local.x) - HALF_W, 0.0)
+    var dz: float = maxf(absf(local.z) - HALF_L, 0.0)
+    return sqrt(dx * dx + dz * dz)
 
 
 func health_fraction() -> float:

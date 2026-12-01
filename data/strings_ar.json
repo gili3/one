@@ -26,5 +26,6 @@
   "wasted": "تم القضاء عليك",
   "touch_scale": "حجم أزرار اللمس: %d%%",
   "handbrake": "فرامل يد",
-  "hud_car_health": "المركبة: %d%%"
+  "hud_car_health": "المركبة: %d%%",
+  "hud_nearest_car": "أقرب سيارة: %d م"
 }
