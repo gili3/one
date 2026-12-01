@@ -50,7 +50,10 @@ func _build_ui() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
     _label = Label.new()
-    _label.position = Vector2(30, 30)
+    _label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+    _label.offset_left = 30
+    _label.offset_right = -30
+    _label.offset_top = 30
     _label.add_theme_font_size_override("font_size", 44)
     layer.add_child(_label)
 
@@ -59,7 +62,7 @@ func _process(delta: float) -> void:
     _fps = lerpf(_fps, float(Engine.get_frames_per_second()), 0.1)
     _save["play_time"] = float(_save.get("play_time", 0.0)) + delta
     _cube.rotate_y(deg_to_rad(45.0) * delta)
-    _label.text = "مدينة النور | CITY ONE\nFPS: %d\nالمال: %d" % [int(_fps), int(_save.get("money", 0))]
+    _label.text = "مدينة النور\nالإطارات: %d\nالمال: %d" % [int(_fps), int(_save.get("money", 0))]
 
 
 func _autosave() -> void:
