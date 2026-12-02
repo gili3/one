@@ -15,12 +15,12 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, 'places/p1'), PLACE);
+    await setDoc(doc(db, 'places/p1'), { ...PLACE, createdAt: Timestamp.now(), updatedAt: Timestamp.now(), lastModifiedBy: 'seed' });
     await setDoc(doc(db, 'places/p2'), { ...PLACE, status: 'archived' });
     await setDoc(doc(db, 'users/u1'), { displayName: 'سارة', status: 'active' });
     await setDoc(doc(db, 'users/u2'), { displayName: 'أحمد', status: 'active' });
-    await setDoc(doc(db, 'experiences/p1_u2'), { userId: 'u2', placeId: 'p1', status: 'pending', rating: 4 });
-    await setDoc(doc(db, 'experiences/p1_u3'), { userId: 'u3', placeId: 'p1', status: 'approved', rating: 4 });
+    await setDoc(doc(db, 'experiences/p1_u2'), { userId: 'u2', placeId: 'p1', status: 'pending', rating: 4, text: 'جيد', photos: [], visitDate: Timestamp.now() });
+    await setDoc(doc(db, 'experiences/p1_u3'), { userId: 'u3', placeId: 'p1', status: 'approved', rating: 4, text: 'ممتاز', photos: [], visitDate: Timestamp.now() });
   });
 });
 
@@ -120,8 +120,8 @@ test('comments: hidden ones are visible only to the author and moderators; only 
   await assertFails(getDoc(doc(as('u1'), 'comments/h1')));
   await assertSucceeds(getDoc(doc(as('u2'), 'comments/h1')));
   await assertSucceeds(getDoc(doc(staff(['comments.moderate']), 'comments/h1')));
-  await assertSucceeds(updateDoc(doc(staff(['comments.moderate']), 'comments/v1'), { status: 'hidden' }));
   await assertFails(updateDoc(doc(as('u2'), 'comments/v1'), { status: 'hidden' })); // authors edit text only
+  await assertSucceeds(updateDoc(doc(staff(['comments.moderate']), 'comments/v1'), { status: 'hidden' }));
   await assertFails(updateDoc(doc(as('u1'), 'comments/v1'), { text: 'تعديل غيري' }));
 });
 test('comments: author or moderator can delete, others cannot', async () => {
