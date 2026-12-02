@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /** Must match REGION in firebase/functions/src/common.ts. */
-const val FUNCTIONS_REGION = "me-central2"
+const val FUNCTIONS_REGION = "europe-west3"
 private const val DEFAULT_NAME = "مستخدم"
 private const val GUEST_NAME = "ضيف"
 

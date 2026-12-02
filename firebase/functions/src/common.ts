@@ -2,7 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 
-export const REGION = 'me-central2'; // keep in sync with the Android Functions client region
+export const REGION = 'europe-west3'; // keep in sync with the Android Functions client region
 if (getApps().length === 0) initializeApp();
 export const db = getFirestore();
 

@@ -18,7 +18,7 @@
 
 ## 2. ما عليك الآن (بالترتيب)
 1. تم ضبط `com.locway.app` و`com.locway.manage` في `gradle.properties`.
-2. فعّل في Firebase: Google + Email/Password + **Anonymous**، Firestore (me-central2)، Storage، Blaze، **App Check (Play Integrity)**.
+2. فعّل في Firebase: Google + Email/Password + **Anonymous**، Firestore (europe-west3)، Storage، Blaze، **App Check (Play Integrity)**.
 3. أضف بصمة مفتاحك (SHA-1/256) للتطبيقين ونزّل `google-services.json` بعدها.
 4. أضف الأسرار (docs/SECRETS.md).
 5. شغّل بالترتيب: `Firebase tests` ← `Deploy Firebase` ← `Android CI` (يبني الآن debug **و release**، ويشغّل اختبارات core وdata والتطبيق).
@@ -41,7 +41,7 @@
 ## 4. نقاط مفتوحة / مخاطر معروفة
 - **هوية بصرية:** الأيقونات خضراء/ذهبية والثيم Arctic Teal. قرّر: تعديل الثيم ليطابق الأيقونات أم العكس (ملف واحد: `shared/core/.../Color.kt`).
 - **اسم الإدارة:** الأيقونة تحمل كلمة ADMIN والاسم Manage.
-- **منطقة Functions** `me-central2`: إن لم تدعمها جوجل لهذه الـ triggers يفشل النشر؛ غيّر `REGION` في `firebase/functions/src/common.ts` و`FUNCTIONS_REGION` في `shared/auth/.../AuthRepository.kt`.
+- **منطقة Functions** `europe-west3`: إن لم تدعمها جوجل لهذه الـ triggers يفشل النشر؛ غيّر `REGION` في `firebase/functions/src/common.ts` و`FUNCTIONS_REGION` في `shared/auth/.../AuthRepository.kt`.
 - **Anonymous/ضيف:** يقرأ فقط (القواعد). لا ملف مستخدم له.
 - **البحث:** بادئة الاسم فقط (`nameLower`)، لا بحث نصي كامل. للتوسع لاحقاً: Algolia/Typesense أو مؤشر خاص.
 - **فهارس Firestore:** تُنشأ عند النشر وقد تستغرق دقائق؛ أي استعلام جديد قد يطلب فهرساً إضافياً (الخطأ يعطي رابط إنشائه).

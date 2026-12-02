@@ -6,7 +6,7 @@
 منصة اجتماعية لاكتشاف الأماكن ومشاركة التجارب. تطبيقان Android مستقلان (User / Admin) على Firebase. العربية RTL أولاً. السوق الأول: الخرطوم.
 
 ## القرارات المعتمدة
-- Firestore: **me-central2 (الدمام)** — لا تُغيَّر بعد الإنشاء.
+- Firestore: **europe-west3 (فرانكفورت)** — لا تُغيَّر بعد الإنشاء.
 - مراجعة التجارب: **قبل النشر** (status: pending ← approved/rejected). الحقل يدعم التحويل لاحقاً عبر app_settings.
 - الأسماء: تطبيق المستخدمين **Locway**، تطبيق الإدارة **Locway Manage**. الأيقونات من الصور المرفقة (store-assets/ للمتجر).
 - تسجيل الدخول: Google + البريد + **ضيف** (Firebase Anonymous: تصفّح فقط، الكتابة ممنوعة بالقواعد). الهاتف في v3. تطبيق الإدارة بلا ضيف.
@@ -30,7 +30,7 @@
 - المتوسط وتوزيع النجوم والعدادات تُحسب بـ Cloud Functions (لا يكتبها العميل).
 - الصلاحيات عبر Custom Claims: `admin`, `superAdmin`, `perms[]`. Super Admin يُنشأ فقط عبر workflow Set Super Admin.
 - لا مجموعة `reviews` منفصلة؛ المحفوظات في `users/{uid}/savedPlaces`، والحظر في `users/{uid}/blocked`.
-- التوقيع: Play App Signing + upload key (docs/SIGNING.md). Functions region: me-central2.
+- التوقيع: Play App Signing + upload key (docs/SIGNING.md). Functions region: europe-west3 (نفس منطقة Firestore).
 
 ## تقدّم التنفيذ
 - Phase 1–2 (أساس + دخول/أدوار/قواعد): مكتوبة، تنتظر نتيجة CI.
