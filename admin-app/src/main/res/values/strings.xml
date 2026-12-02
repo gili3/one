@@ -37,6 +37,9 @@
     <string name="saved_ok">تم الحفظ</string>
     <string name="err_load">تعذّر التحميل، تحقق من الاتصال</string>
     <string name="err_save">تعذّر الحفظ</string>
+    <string name="err_storage_denied">رفع الصور مرفوض: تحقق من قواعد Storage وصلاحية places.write وApp Check</string>
+    <string name="err_storage_setup">Storage غير مُعدّ: فعّل Storage وانشر القواعد</string>
+    <string name="err_storage_other">فشل رفع الصور، تحقق من الاتصال وحاول مجدداً</string>
     <string name="err_no_permission">لا تملك الصلاحية لهذا الإجراء</string>
     <string name="err_invalid">راجع الحقول: الاسم والتصنيف والمدينة وموقع المكان على الخريطة</string>
     <string name="err_name_required">الاسم مطلوب</string>

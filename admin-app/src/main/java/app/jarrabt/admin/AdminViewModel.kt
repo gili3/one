@@ -2,6 +2,7 @@ package app.jarrabt.admin
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,7 @@ import app.jarrabt.data.Place
 import app.jarrabt.data.PlaceDraft
 import app.jarrabt.data.Taxon
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.storage.StorageException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,9 +40,18 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
 
     init { reload() }
 
-    private fun errorOf(e: Exception): Int =
-        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) R.string.err_no_permission
-        else R.string.err_save
+    private fun errorOf(e: Exception): Int {
+        Log.e("AdminSave", "save failed: ${e::class.java.simpleName}: ${e.message}", e)
+        return when {
+            e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED -> R.string.err_no_permission
+            e is StorageException && (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED ||
+                e.errorCode == StorageException.ERROR_NOT_AUTHENTICATED) -> R.string.err_storage_denied
+            e is StorageException && (e.errorCode == StorageException.ERROR_BUCKET_NOT_FOUND ||
+                e.errorCode == StorageException.ERROR_PROJECT_NOT_FOUND) -> R.string.err_storage_setup
+            e is StorageException -> R.string.err_storage_other
+            else -> R.string.err_save
+        }
+    }
 
     fun reload() {
         viewModelScope.launch {
