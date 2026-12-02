@@ -52,6 +52,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.auth.AuthState
 import app.jarrabt.data.MAX_EXPERIENCE_PHOTOS
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
+import app.jarrabt.data.MAX_EXPERIENCE_VIDEOS
+import app.jarrabt.core.designsystem.InlineVideo
 import coil3.compose.AsyncImage
 import java.text.DateFormat
 import java.util.Date
@@ -83,6 +85,7 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
     LaunchedEffect(ui.done) { if (ui.done) onBack() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_EXPERIENCE_PHOTOS)) { vm.addPhotos(it) }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { vm.addVideo(context, it) }
 
     Column(
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -128,6 +131,20 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             enabled = ui.photoCount < MAX_EXPERIENCE_PHOTOS && !ui.saving,
         ) { Text(stringResource(R.string.exp_add_photos)) }
+
+        Text(stringResource(R.string.exp_videos, ui.videoCount, MAX_EXPERIENCE_VIDEOS))
+        ui.keptVideos.forEach { url -> VideoItem(url, stringResource(R.string.exp_video_remove)) { vm.removeKeptVideo(url) } }
+        ui.newVideos.forEach { uri ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.exp_video_ready), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { vm.removeNewVideo(uri) }, enabled = !ui.saving) { Text(stringResource(R.string.exp_video_remove)) }
+            }
+        }
+        OutlinedButton(
+            onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+            enabled = ui.videoCount < MAX_EXPERIENCE_VIDEOS && !ui.saving,
+        ) { Text(stringResource(R.string.exp_add_video)) }
+        Text(stringResource(R.string.exp_video_note), style = MaterialTheme.typography.bodySmall)
 
         Text(stringResource(R.string.exp_review_notice), style = MaterialTheme.typography.bodySmall)
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -178,5 +195,13 @@ private fun PhotoThumb(model: Any, onRemove: () -> Unit) {
             Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onRemove).padding(6.dp).size(24.dp),
         )
+    }
+}
+
+@Composable
+private fun VideoItem(url: String, removeLabel: String, onRemove: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        InlineVideo(url, stringResource(R.string.video_play), stringResource(R.string.video_error))
+        TextButton(onClick = onRemove) { Text(removeLabel) }
     }
 }

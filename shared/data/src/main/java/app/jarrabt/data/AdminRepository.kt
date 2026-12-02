@@ -23,6 +23,16 @@ data class PlaceDraft(
     val status: String,
     val featured: Boolean,
     val keptPhotos: List<String>,
+    /** Current official logo / cover URL; empty string removes it. A new upload replaces it. */
+    val logoUrl: String = "",
+    val coverUrl: String = "",
+)
+
+/** Freshly picked, already compressed official images for one save. */
+class PlaceImages(
+    val gallery: List<ByteArray> = emptyList(),
+    val logo: ByteArray? = null,
+    val cover: ByteArray? = null,
 )
 
 class AdminRepository(
@@ -39,13 +49,21 @@ class AdminRepository(
         db.collection(collection).get().await().documents.mapNotNull { it.toTaxon() }
             .sortedWith(compareBy({ it.order }, { it.name }))
 
-    suspend fun savePlace(uid: String, draft: PlaceDraft, newImages: List<ByteArray>) {
+    private suspend fun upload(placeId: String, bytes: ByteArray): String {
+        val r = storage.reference.child("places/$placeId/${UUID.randomUUID()}.jpg")
+        r.putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+        return r.downloadUrl.await().toString()
+    }
+
+    private suspend fun deleteQuietly(url: String) {
+        if (url.isNotBlank()) runCatching { storage.getReferenceFromUrl(url).delete().await() }
+    }
+
+    suspend fun savePlace(uid: String, draft: PlaceDraft, images: PlaceImages) {
         val ref = if (draft.id == null) db.collection("places").document() else db.collection("places").document(draft.id)
-        val uploaded = newImages.map { bytes ->
-            val r = storage.reference.child("places/${ref.id}/${UUID.randomUUID()}.jpg")
-            r.putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
-            r.downloadUrl.await().toString()
-        }
+        val uploaded = images.gallery.map { upload(ref.id, it) }
+        val logoUrl = images.logo?.let { upload(ref.id, it) } ?: draft.logoUrl
+        val coverUrl = images.cover?.let { upload(ref.id, it) } ?: draft.coverUrl
         val data = hashMapOf<String, Any>(
             "name" to draft.name.trim(),
             "nameLower" to draft.name.trim().lowercase(),
@@ -59,6 +77,8 @@ class AdminRepository(
             "lng" to draft.lng,
             "geohash" to Geohash.encode(draft.lat, draft.lng, 9),
             "photos" to (draft.keptPhotos + uploaded),
+            "logoUrl" to logoUrl,
+            "coverUrl" to coverUrl,
             "status" to draft.status,
             "featured" to draft.featured,
             "updatedAt" to FieldValue.serverTimestamp(),
@@ -71,7 +91,13 @@ class AdminRepository(
             data["createdAt"] = FieldValue.serverTimestamp()
             ref.set(data).await()
         } else {
+            val old = ref.get().await()
             ref.update(data).await()
+            // Best effort: drop official images that were removed or replaced.
+            val oldPhotos = (old.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            (oldPhotos - draft.keptPhotos.toSet()).forEach { deleteQuietly(it) }
+            old.getString("logoUrl")?.takeIf { it != logoUrl }?.let { deleteQuietly(it) }
+            old.getString("coverUrl")?.takeIf { it != coverUrl }?.let { deleteQuietly(it) }
         }
     }
 

@@ -12,6 +12,7 @@ service firebase.storage {
         || (request.auth.token.get('perms', []) is list && p in request.auth.token.get('perms', [])));
     }
     function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp)'); }
+    function isVideo() { return request.resource.contentType == 'video/mp4'; }
 
     match /avatars/{uid}/{fileName} {
       allow read: if signedIn();
@@ -21,7 +22,10 @@ service firebase.storage {
 
     match /experiences/{uid}/{expId}/{fileName} {
       allow read: if signedIn();
-      allow write: if verified() && request.auth.uid == uid && isImage() && request.resource.size < 5 * 1024 * 1024;
+      // Images < 5 MB; one short video (MP4) < 50 MB. Visitors' files live here only, never under places/.
+      allow write: if verified() && request.auth.uid == uid
+        && ((isImage() && request.resource.size < 5 * 1024 * 1024)
+            || (isVideo() && request.resource.size < 50 * 1024 * 1024));
       allow delete: if signedIn() && (request.auth.uid == uid || hasPerm('experiences.moderate'));
     }
 

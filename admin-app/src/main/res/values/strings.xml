@@ -14,6 +14,13 @@
     <string name="btn_cancel">إلغاء</string>
     <string name="btn_pick_photos">إضافة صور</string>
     <string name="btn_remove">إزالة</string>
+    <string name="official_images_title">الصور الرسمية للمكان</string>
+    <string name="official_images_hint">تضيفها الإدارة فقط. صور الزوار تُرفع من تجاربهم وتبقى منفصلة.</string>
+    <string name="f_logo">الشعار</string>
+    <string name="f_cover">صورة الغلاف</string>
+    <string name="f_gallery">معرض الصور (داخل/خارج المكان)</string>
+    <string name="btn_pick_one">اختيار صورة</string>
+    <string name="btn_replace">استبدال</string>
     <string name="place_form_title">بيانات المكان</string>
     <string name="f_name">الاسم</string>
     <string name="f_description">الوصف</string>
@@ -46,6 +53,8 @@
     <string name="retry">إعادة المحاولة</string>
     <string name="mod_title">بانتظار المراجعة (%1$d)</string>
     <string name="mod_refresh">تحديث</string>
+    <string name="video_play">تشغيل الفيديو</string>
+    <string name="video_error">تعذّر تشغيل الفيديو</string>
     <string name="mod_approve">قبول</string>
     <string name="mod_reject">رفض</string>
     <string name="mod_reject_title">سبب الرفض</string>

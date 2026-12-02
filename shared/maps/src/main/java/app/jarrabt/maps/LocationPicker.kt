@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import kotlinx.coroutines.launch
 private val DEFAULT_CENTER = LatLng(15.5007, 32.5599)
 private const val DEFAULT_ZOOM = 12f
 private const val PICKED_ZOOM = 16f
+private const val SEARCH_BIAS_DEG = 0.45
 
 /**
  * Replaces typed latitude/longitude. Shows a small map preview of the chosen spot (or a hint when none) and opens
@@ -87,6 +89,8 @@ fun LocationPickerField(
     lng: Double?,
     onPick: (lat: Double, lng: Double) -> Unit,
     modifier: Modifier = Modifier,
+    /** The place's name as typed in the form; when no location is set yet, the picker opens already searching for it. */
+    searchHint: String = "",
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val chosen = if (lat != null && lng != null) LatLng(lat, lng) else null
@@ -135,6 +139,7 @@ fun LocationPickerField(
     if (open) {
         LocationPickerDialog(
             initial = chosen,
+            initialQuery = if (chosen == null) searchHint.trim() else "",
             onConfirm = { p -> onPick(p.latitude, p.longitude); open = false },
             onDismiss = { open = false },
         )
@@ -151,11 +156,18 @@ private sealed interface SearchState {
 }
 
 /** Android's built-in Geocoder: no API key and no extra cost; needs Google Play services / network on most devices. */
-private suspend fun geocode(context: android.content.Context, query: String): SearchState = withContext(Dispatchers.IO) {
+private suspend fun geocode(context: android.content.Context, query: String, near: LatLng): SearchState = withContext(Dispatchers.IO) {
     if (!Geocoder.isPresent()) return@withContext SearchState.Failed
     try {
+        val geocoder = Geocoder(context, Locale("ar"))
+        // Prefer results around the map's current view (~50 km box); fall back to an unbiased search when that finds nothing.
         @Suppress("DEPRECATION")
-        val found = Geocoder(context, Locale("ar")).getFromLocationName(query, 5).orEmpty()
+        val biased = geocoder.getFromLocationName(
+            query, 5, near.latitude - SEARCH_BIAS_DEG, near.longitude - SEARCH_BIAS_DEG,
+            near.latitude + SEARCH_BIAS_DEG, near.longitude + SEARCH_BIAS_DEG,
+        ).orEmpty()
+        @Suppress("DEPRECATION")
+        val found = biased.ifEmpty { geocoder.getFromLocationName(query, 5).orEmpty() }
         SearchState.Done(
             found.map { a ->
                 SearchHit(a.getAddressLine(0) ?: a.featureName ?: query, LatLng(a.latitude, a.longitude))
@@ -167,13 +179,15 @@ private suspend fun geocode(context: android.content.Context, query: String): Se
 }
 
 @Composable
-private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, onDismiss: () -> Unit) {
+private fun LocationPickerDialog(initial: LatLng?, initialQuery: String, onConfirm: (LatLng) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val camera = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(initial ?: DEFAULT_CENTER, if (initial != null) PICKED_ZOOM else DEFAULT_ZOOM)
     }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    // Title of the search result the pin was moved to; cleared as soon as the user taps elsewhere on the map.
+    var pickedTitle by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf<SearchState>(SearchState.Idle) }
     var gpsFailed by remember { mutableStateOf(false) }
 
@@ -186,10 +200,13 @@ private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, 
         if (q.isEmpty()) return
         search = SearchState.Loading
         scope.launch {
-            val result = geocode(context, q)
+            val result = geocode(context, q, camera.position.target)
             search = result
             // A single clear match goes straight to the map.
-            if (result is SearchState.Done && result.hits.size == 1) { moveTo(result.hits.first().point); search = SearchState.Idle }
+            if (result is SearchState.Done && result.hits.size == 1) {
+                val hit = result.hits.first()
+                moveTo(hit.point); pickedTitle = hit.title; search = SearchState.Idle
+            }
         }
     }
 
@@ -216,6 +233,9 @@ private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, 
         else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
+    // New place: the name typed in the form is searched as soon as the map opens.
+    LaunchedEffect(Unit) { if (initial == null && query.isNotBlank()) runSearch() }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -229,6 +249,7 @@ private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, 
                     // A tap moves the map so the pin (fixed at the center) lands exactly there.
                     onMapClick = { p ->
                         search = SearchState.Idle
+                        pickedTitle = null
                         scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(p, maxOf(camera.position.zoom, TAP_ZOOM))) }
                     },
                 )
@@ -285,7 +306,7 @@ private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, 
                                             hit.title,
                                             style = MaterialTheme.typography.bodyMedium,
                                             modifier = Modifier.fillMaxWidth()
-                                                .clickable { moveTo(hit.point); search = SearchState.Idle }
+                                                .clickable { moveTo(hit.point); pickedTitle = hit.title; search = SearchState.Idle }
                                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                                         )
                                     }
@@ -305,6 +326,11 @@ private fun LocationPickerDialog(initial: LatLng?, onConfirm: (LatLng) -> Unit, 
                     }
                     SmallFloatingActionButton(onClick = ::onMyLocationClick, modifier = Modifier.align(Alignment.End)) {
                         Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.loc_my_location))
+                    }
+                    pickedTitle?.let { t ->
+                        Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text(stringResource(R.string.loc_picked, t), modifier = Modifier.padding(8.dp), maxLines = 2)
+                        }
                     }
                     val precise = canConfirm(camera.position.zoom)
                     if (!precise) {

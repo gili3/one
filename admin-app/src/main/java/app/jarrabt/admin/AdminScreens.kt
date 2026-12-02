@@ -96,7 +96,7 @@ fun PlacesTab(ui: AdminUi, onAdd: () -> Unit, onEdit: (Place) -> Unit) {
 fun PlaceFormScreen(
     ui: AdminUi,
     initial: Place?,
-    onSave: (PlaceDraft, List<Uri>) -> Unit,
+    onSave: (PlaceDraft, List<Uri>, Uri?, Uri?) -> Unit,
     onClose: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
@@ -114,6 +114,15 @@ fun PlaceFormScreen(
     var featured by rememberSaveable { mutableStateOf(initial?.featured ?: false) }
     var kept by remember { mutableStateOf(initial?.photos.orEmpty()) }
     var picked by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    // Official logo / cover: the stored URL stays until removed or replaced by a newly picked image.
+    var logoUrl by remember { mutableStateOf(initial?.logoUrl.orEmpty()) }
+    var coverUrl by remember { mutableStateOf(initial?.coverUrl.orEmpty()) }
+    var newLogo by remember { mutableStateOf<Uri?>(null) }
+    var newCover by remember { mutableStateOf<Uri?>(null) }
+
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) newLogo = uri }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) newCover = uri }
+    val imageOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris ->
         picked = (picked + uris).distinct().take(5)
@@ -137,6 +146,7 @@ fun PlaceFormScreen(
         LocationPickerField(
             lat = lat, lng = lng, modifier = Modifier.fillMaxWidth(),
             onPick = { la, lo -> lat = la; lng = lo },
+            searchHint = name,
         )
 
         Text(stringResource(R.string.f_category))
@@ -162,6 +172,19 @@ fun PlaceFormScreen(
             Text(stringResource(R.string.f_featured))
         }
 
+        Text(stringResource(R.string.official_images_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.official_images_hint), style = MaterialTheme.typography.bodySmall)
+        OfficialImageRow(
+            label = stringResource(R.string.f_logo), shown = newLogo?.toString() ?: logoUrl.ifBlank { null },
+            onPick = { logoPicker.launch(imageOnly) },
+            onRemove = { newLogo = null; logoUrl = "" },
+        )
+        OfficialImageRow(
+            label = stringResource(R.string.f_cover), shown = newCover?.toString() ?: coverUrl.ifBlank { null },
+            onPick = { coverPicker.launch(imageOnly) },
+            onRemove = { newCover = null; coverUrl = "" },
+        )
+        Text(stringResource(R.string.f_gallery))
         kept.forEach { url ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.width(96.dp).height(72.dp))
@@ -184,10 +207,27 @@ fun PlaceFormScreen(
                     lat = lat ?: Double.NaN,
                     lng = lng ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,
+                    logoUrl = logoUrl, coverUrl = coverUrl,
                 )
-                onSave(draft, picked)
+                onSave(draft, picked, newLogo, newCover)
             },
         ) { Text(stringResource(R.string.btn_save)) }
+    }
+}
+
+@Composable
+private fun OfficialImageRow(label: String, shown: String?, onPick: () -> Unit, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (shown != null) {
+            AsyncImage(model = shown, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.width(96.dp).height(72.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPick) { Text(stringResource(if (shown == null) R.string.btn_pick_one else R.string.btn_replace)) }
+                if (shown != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.btn_remove)) }
+            }
+        }
     }
 }
 

@@ -84,7 +84,7 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
         val initial: Place? = editingId?.let { id -> ui.places.firstOrNull { it.id == id } }
         PlaceFormScreen(
             ui = ui, initial = initial,
-            onSave = { draft, uris -> vm.savePlace(context, session.uid, draft, uris) { formOpen = false } },
+            onSave = { draft, uris, logo, cover -> vm.savePlace(context, session.uid, draft, uris, logo, cover) { formOpen = false } },
             onClose = { formOpen = false; vm.clearMessages() },
         )
         return

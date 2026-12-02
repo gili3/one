@@ -19,6 +19,7 @@ data class PlaceDetailUi(
     val loading: Boolean = true,
     val place: Place? = null,
     val saved: Boolean = false,
+    val categoryName: String = "",
     val experiences: List<Experience> = emptyList(),
     val mine: Experience? = null,
     val expLoading: Boolean = false,
@@ -45,7 +46,8 @@ class PlaceDetailViewModel(
             try {
                 val place = repo.place(placeId)
                 val saved = if (!isGuest && place != null) runCatching { repo.isSaved(uid, placeId) }.getOrDefault(false) else false
-                _ui.update { it.copy(loading = false, place = place, saved = saved, error = null) }
+                val categoryName = place?.let { p -> runCatching { repo.categories() }.getOrDefault(emptyList()).firstOrNull { it.id == p.categoryId }?.name }.orEmpty()
+                _ui.update { it.copy(loading = false, place = place, saved = saved, categoryName = categoryName, error = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

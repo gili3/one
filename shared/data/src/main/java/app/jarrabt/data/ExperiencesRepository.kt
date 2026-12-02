@@ -1,5 +1,6 @@
 package app.jarrabt.data
 
+import android.net.Uri
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -84,7 +85,9 @@ class ExperiencesRepository(
         col.document("${placeId}_$uid").get().await().takeIf { it.exists() }?.toExperience()
 
     /** Creates or edits the user's experience; any edit goes back to `pending`. */
-    suspend fun save(uid: String, place: Place, input: ExperienceInput, newImages: List<ByteArray>) {
+    suspend fun save(
+        uid: String, place: Place, input: ExperienceInput, newImages: List<ByteArray>, newVideos: List<Uri> = emptyList(),
+    ) {
         val ref = col.document("${place.id}_$uid")
         val existing = ref.get().await()
         val uploaded = newImages.map { bytes ->
@@ -93,6 +96,13 @@ class ExperiencesRepository(
             r.downloadUrl.await().toString()
         }
         val photos = input.keptPhotos + uploaded
+        // Videos are streamed from the picked Uri (never loaded into memory). The extension follows the type the rules accept.
+        val uploadedVideos = newVideos.map { uri ->
+            val r = storage.reference.child("experiences/$uid/${ref.id}/${UUID.randomUUID()}.mp4")
+            r.putFile(uri, StorageMetadata.Builder().setContentType("video/mp4").build()).await()
+            r.downloadUrl.await().toString()
+        }
+        val videos = input.keptVideos + uploadedVideos
         // The rules require visitDate <= server time; stay a minute behind to tolerate clock skew.
         val visit = Timestamp(Date(minOf(input.visitDateMillis, System.currentTimeMillis() - 60_000)))
         val text = input.text.trim()
@@ -100,13 +110,17 @@ class ExperiencesRepository(
         if (existing.exists()) {
             ref.update(
                 mapOf(
-                    "text" to text, "photos" to photos, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "updatedAt" to FieldValue.serverTimestamp(),
                 ),
             ).await()
             // Best effort: drop photos the user removed.
             val old = (existing.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty()
             old.filter { it !in input.keptPhotos }.forEach { url ->
+                runCatching { storage.getReferenceFromUrl(url).delete().await() }
+            }
+            val oldVideos = (existing.get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            oldVideos.filter { it !in input.keptVideos }.forEach { url ->
                 runCatching { storage.getReferenceFromUrl(url).delete().await() }
             }
         } else {
@@ -118,7 +132,7 @@ class ExperiencesRepository(
                     "userId" to uid, "userName" to userName,
                     "placeId" to place.id, "placeName" to place.name,
                     "lat" to place.lat, "lng" to place.lng, "geohash" to place.geohash,
-                    "text" to text, "photos" to photos, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "likeCount" to 0, "commentCount" to 0,
                     "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
                 ),
@@ -128,7 +142,9 @@ class ExperiencesRepository(
 
     suspend fun delete(uid: String, placeId: String) {
         val ref = col.document("${placeId}_$uid")
-        val photos = (ref.get().await().get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        val snap = ref.get().await()
+        val photos = (snap.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty() +
+            (snap.get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty()
         ref.delete().await()
         photos.forEach { url -> runCatching { storage.getReferenceFromUrl(url).delete().await() } }
     }

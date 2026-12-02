@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.jarrabt.core.designsystem.InlineVideo
 import app.jarrabt.data.Experience
 import coil3.compose.AsyncImage
 import java.text.DateFormat
@@ -88,6 +89,9 @@ fun ModerationTab(vm: ModerationViewModel = viewModel()) {
                                 AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.width(120.dp).height(120.dp))
                             }
                         }
+                    }
+                    e.videos.forEach { url ->
+                        InlineVideo(url, stringResource(R.string.video_play), stringResource(R.string.video_error))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val busy = ui.busyId == e.id

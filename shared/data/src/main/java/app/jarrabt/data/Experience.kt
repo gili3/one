@@ -4,6 +4,10 @@ import com.google.firebase.firestore.DocumentSnapshot
 
 const val MAX_EXPERIENCE_PHOTOS = 6
 const val MAX_EXPERIENCE_TEXT = 2000
+const val MAX_EXPERIENCE_VIDEOS = 1
+
+/** Client-side cap, mirrored by storage.rules (50 MB). Keeps upload time and Storage/egress cost bounded. */
+const val MAX_EXPERIENCE_VIDEO_BYTES = 50L * 1024 * 1024
 
 data class Experience(
     val id: String,
@@ -15,6 +19,7 @@ data class Experience(
     val lng: Double,
     val text: String,
     val photos: List<String>,
+    val videos: List<String>,
     val rating: Int,
     val visitDateMillis: Long,
     val status: String, // pending | approved | rejected
@@ -29,6 +34,7 @@ data class ExperienceInput(
     val rating: Int,
     val visitDateMillis: Long,
     val keptPhotos: List<String>,
+    val keptVideos: List<String> = emptyList(),
 )
 
 data class ExperiencePage(val items: List<Experience>, val cursor: DocumentSnapshot?, val endReached: Boolean)
@@ -45,6 +51,7 @@ fun DocumentSnapshot.toExperience(): Experience? {
         lng = getDouble("lng") ?: 0.0,
         text = getString("text").orEmpty(),
         photos = (get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        videos = (get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty(),
         rating = rating,
         visitDateMillis = getTimestamp("visitDate")?.toDate()?.time ?: 0L,
         status = getString("status") ?: "pending",

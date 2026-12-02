@@ -94,6 +94,8 @@ service cloud.firestore {
         && d.lng is number && d.lng >= -180 && d.lng <= 180
         && d.geohash is string && d.geohash.size() >= 5 && d.geohash.size() <= 12
         && d.photos is list && d.photos.size() <= 10
+        && (!('logoUrl' in d) || (d.logoUrl is string && d.logoUrl.size() <= 1000))
+        && (!('coverUrl' in d) || (d.coverUrl is string && d.coverUrl.size() <= 1000))
         && d.status in ['active', 'archived', 'draft']
         && d.lastModifiedBy == request.auth.uid
         && d.updatedAt == request.time;
@@ -105,7 +107,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['name', 'categoryId', 'cityId', 'lat', 'lng', 'geohash', 'photos', 'status',
                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'nameLower', 'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'status', 'featured',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == 0 && request.resource.data.ratingCount == 0
         && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
@@ -113,7 +115,7 @@ service cloud.firestore {
         && validPlaceBody(request.resource.data);
       allow update: if hasPerm('places.write')
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'nameLower', 'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'status', 'featured',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == resource.data.ratingAvg
         && request.resource.data.ratingCount == resource.data.ratingCount
@@ -127,13 +129,14 @@ service cloud.firestore {
     function validExpBody(d) {
       return d.text is string && d.text.size() <= 2000
         && d.photos is list && d.photos.size() <= 6
+        && (!('videos' in d) || (d.videos is list && d.videos.size() <= 1))
         && d.rating is int && d.rating >= 1 && d.rating <= 5
         && d.visitDate is timestamp && d.visitDate <= request.time;
     }
     function validExpCreate(expId) {
       let d = request.resource.data;
       let p = placeDoc(d.placeId);
-      return d.keys().hasOnly(['userId', 'userName', 'placeId', 'placeName', 'areaId', 'lat', 'lng', 'geohash', 'text', 'photos',
+      return d.keys().hasOnly(['userId', 'userName', 'placeId', 'placeName', 'areaId', 'lat', 'lng', 'geohash', 'text', 'photos', 'videos',
                                'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['userId', 'userName', 'placeId', 'placeName', 'lat', 'lng', 'geohash', 'text', 'photos',
                             'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
@@ -155,7 +158,7 @@ service cloud.firestore {
       allow create: if verified() && validExpCreate(expId);
       // Any edit by the owner sends the review back to moderation.
       allow update: if verified() && resource.data.userId == request.auth.uid
-        && changedKeys().hasOnly(['text', 'photos', 'rating', 'visitDate', 'status', 'updatedAt'])
+        && changedKeys().hasOnly(['text', 'photos', 'videos', 'rating', 'visitDate', 'status', 'updatedAt'])
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt == request.time
         && validExpBody(request.resource.data);

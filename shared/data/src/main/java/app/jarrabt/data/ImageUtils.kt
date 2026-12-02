@@ -15,7 +15,9 @@ object ImageUtils {
     fun compress(context: Context, uri: Uri, maxSide: Int = 1600, quality: Int = 80): ByteArray {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: throw IOException("open")
+        // decodeStream returns null when inJustDecodeBounds = true, so success is judged by the bounds, not the result.
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: Unit
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("open")
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide * 2) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }

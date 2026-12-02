@@ -45,6 +45,11 @@ test('staff with places.write creates a place; cannot forge ratings', async () =
   await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/ok'), base));
   await assertFails(setDoc(doc(staff(['places.write']), 'places/bad'), { ...base, ratingAvg: 5, ratingCount: 10 }));
 });
+test('staff stores official logo/cover URLs; non-string values are rejected', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/img'), { ...base, logoUrl: 'https://x/l.jpg', coverUrl: 'https://x/c.jpg' }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/img2'), { ...base, logoUrl: 123 }));
+});
 test('staff without permission cannot write places', async () => {
   const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
   await assertFails(setDoc(doc(staff(['reports.manage']), 'places/x'), base));
@@ -57,6 +62,11 @@ test('experience: wrong id, forged status, bad rating, unverified email are reje
   await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ status: 'approved' })));
   await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ rating: 6 })));
   await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'experiences/p1_u1'), exp()));
+});
+test('experience may carry at most one video URL; videos must be a list', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: ['https://x/v.mp4'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: ['https://x/a.mp4', 'https://x/b.mp4'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: 'https://x/v.mp4' })));
 });
 test('experience on an archived place is rejected', async () => {
   await assertFails(setDoc(doc(as('u1'), 'experiences/p2_u1'), exp({ placeId: 'p2' })));

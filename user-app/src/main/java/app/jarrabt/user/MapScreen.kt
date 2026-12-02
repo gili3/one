@@ -14,8 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -97,7 +99,9 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
     var pendingRadius by remember { mutableIntStateOf(0) }
 
     val categoryNames = ui.categories.associate { it.id to it.name }
-    val items = remember(ui.visible) { ui.visible.map { PlaceItem(it) } }
+    // Logos/photos as markers: items are rebuilt once the images arrive so the clusterer redraws them.
+    val markerImages = rememberMarkerBitmaps(ui.visible)
+    val items = remember(ui.visible, markerImages) { ui.visible.map { PlaceItem(it) } }
 
     // Nearby search around the user's location when allowed, otherwise around the current map center.
     fun runNearby(radius: Int, granted: Boolean) {
@@ -160,6 +164,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
                     true
                 },
                 onClusterItemClick = { item -> vm.select(item.place); false },
+                clusterItemContent = { item -> PlaceMarker(item.place, markerImages[item.place.id]) },
             )
             val center = ui.nearbyCenter
             val radius = ui.nearbyRadius
@@ -238,19 +243,29 @@ private fun PlaceSheet(
 ) {
     Card(Modifier.fillMaxWidth()) {
       Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            place.photos.firstOrNull()?.let {
-                AsyncImage(model = it, contentDescription = place.name, contentScale = ContentScale.Crop, modifier = Modifier.width(96.dp).height(96.dp))
+        val image = place.cardImageUrl()
+        if (image.isNotBlank()) {
+            AsyncImage(
+                model = image, contentDescription = place.name, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(120.dp).clip(MaterialTheme.shapes.medium),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (place.logoUrl.isNotBlank()) {
+                AsyncImage(
+                    model = place.logoUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(place.name, style = MaterialTheme.typography.titleMedium)
                 categoryName?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                 Text(ratingText(place), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onOpen) { Text(stringResource(R.string.btn_view_details)) }
-                    TextButton(onClick = onClose) { Text(stringResource(R.string.btn_close)) }
-                }
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onOpen) { Text(stringResource(R.string.btn_view_details)) }
+            TextButton(onClick = onClose) { Text(stringResource(R.string.btn_close)) }
         }
         if (latest.isNotEmpty()) {
             Text(stringResource(R.string.map_latest_experiences), style = MaterialTheme.typography.titleSmall)

@@ -26,3 +26,11 @@ test('place photos need places.write', async () => {
   await assertFails(uploadBytes(ref(st('u1'), 'places/p1/a.jpg'), img, jpeg));
   await assertSucceeds(uploadBytes(ref(st('s1', { admin: true, perms: ['places.write'] }), 'places/p1/a.jpg'), img, jpeg));
 });
+test('owner uploads an MP4 video to own experience folder; other video types are rejected', async () => {
+  await assertSucceeds(uploadBytes(ref(st('u1'), 'experiences/u1/e1/v.mp4'), img, { contentType: 'video/mp4' }));
+  await assertFails(uploadBytes(ref(st('u1'), 'experiences/u1/e1/v.avi'), img, { contentType: 'video/x-msvideo' }));
+});
+test("cannot upload a video into someone else's folder or into official place media", async () => {
+  await assertFails(uploadBytes(ref(st('u2'), 'experiences/u1/e1/v.mp4'), img, { contentType: 'video/mp4' }));
+  await assertFails(uploadBytes(ref(st('u1'), 'places/p1/v.mp4'), img, { contentType: 'video/mp4' }));
+});

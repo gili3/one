@@ -2,6 +2,7 @@ package app.jarrabt.user
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,8 @@ import app.jarrabt.data.ExperienceInput
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.ImageUtils
 import app.jarrabt.data.MAX_EXPERIENCE_PHOTOS
+import app.jarrabt.data.MAX_EXPERIENCE_VIDEO_BYTES
+import app.jarrabt.data.MAX_EXPERIENCE_VIDEOS
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlacesRepository
@@ -31,11 +34,14 @@ data class ExperienceFormUi(
     val visitDateMillis: Long = System.currentTimeMillis(),
     val keptPhotos: List<String> = emptyList(),
     val newPhotos: List<Uri> = emptyList(),
+    val keptVideos: List<String> = emptyList(),
+    val newVideos: List<Uri> = emptyList(),
     val saving: Boolean = false,
     val done: Boolean = false,
     @StringRes val error: Int? = null,
 ) {
     val photoCount get() = keptPhotos.size + newPhotos.size
+    val videoCount get() = keptVideos.size + newVideos.size
     val canSubmit get() = !saving && place != null && rating in 1..5 && text.length <= MAX_EXPERIENCE_TEXT
 }
 
@@ -61,6 +67,7 @@ class ExperienceFormViewModel(
                     rating = mine?.rating ?: 0, text = mine?.text.orEmpty(),
                     visitDateMillis = mine?.visitDateMillis?.takeIf { it > 0 } ?: System.currentTimeMillis(),
                     keptPhotos = mine?.photos.orEmpty(),
+                    keptVideos = mine?.videos.orEmpty(),
                     error = if (place == null) R.string.place_not_found else null,
                 )
             } catch (e: CancellationException) {
@@ -76,6 +83,27 @@ class ExperienceFormViewModel(
     fun setDate(millis: Long) = _ui.update { it.copy(visitDateMillis = millis) }
     fun removeKept(url: String) = _ui.update { it.copy(keptPhotos = it.keptPhotos - url) }
     fun removeNew(uri: Uri) = _ui.update { it.copy(newPhotos = it.newPhotos - uri) }
+    fun removeKeptVideo(url: String) = _ui.update { it.copy(keptVideos = it.keptVideos - url, error = null) }
+    fun removeNewVideo(uri: Uri) = _ui.update { it.copy(newVideos = it.newVideos - uri, error = null) }
+
+    /** Accepts one MP4 up to [MAX_EXPERIENCE_VIDEO_BYTES]; anything else shows an error instead of failing at upload time. */
+    fun addVideo(context: Context, uri: Uri?) {
+        if (uri == null || _ui.value.videoCount >= MAX_EXPERIENCE_VIDEOS) return
+        val resolver = context.applicationContext.contentResolver
+        if (resolver.getType(uri) != "video/mp4") {
+            _ui.update { it.copy(error = R.string.err_video_type) }
+            return
+        }
+        val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+        if (size == null || size > MAX_EXPERIENCE_VIDEO_BYTES) {
+            _ui.update { it.copy(error = R.string.err_video_size) }
+            return
+        }
+        _ui.update { it.copy(newVideos = listOf(uri), error = null) }
+    }
+
     fun addPhotos(uris: List<Uri>) = _ui.update {
         it.copy(newPhotos = (it.newPhotos + uris).distinct().take(MAX_EXPERIENCE_PHOTOS - it.keptPhotos.size))
     }
@@ -89,7 +117,7 @@ class ExperienceFormViewModel(
             _ui.update { it.copy(saving = true, error = null) }
             try {
                 val images = withContext(Dispatchers.IO) { s.newPhotos.map { ImageUtils.compress(app, it) } }
-                repo.save(uid, place, ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos), images)
+                repo.save(uid, place, ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos, s.keptVideos), images, s.newVideos)
                 _ui.update { it.copy(saving = false, done = true) }
             } catch (e: CancellationException) {
                 throw e

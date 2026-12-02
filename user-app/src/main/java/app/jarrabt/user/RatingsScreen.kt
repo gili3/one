@@ -94,7 +94,7 @@ fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Un
 }
 
 @Composable
-private fun Histogram(place: Place, selected: Int?, onSelect: (Int?) -> Unit) {
+internal fun Histogram(place: Place, selected: Int?, onSelect: (Int?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(

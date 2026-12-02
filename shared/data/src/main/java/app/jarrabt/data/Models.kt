@@ -15,7 +15,12 @@ data class Place(
     val lat: Double,
     val lng: Double,
     val geohash: String,
+    /** Official gallery: uploaded by staff only. Visitors' photos live on experiences and are never mixed in here. */
     val photos: List<String>,
+    /** Official logo (staff only). Empty when none. */
+    val logoUrl: String = "",
+    /** Official cover image (staff only). Empty when none. */
+    val coverUrl: String = "",
     val phone: String,
     /** Free text, e.g. "السبت–الخميس 9ص–10م". Empty when unknown. */
     val workingHours: String = "",
@@ -49,6 +54,8 @@ fun DocumentSnapshot.toPlace(): Place? {
         lng = getDouble("lng") ?: 0.0,
         geohash = getString("geohash").orEmpty(),
         photos = (get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        logoUrl = getString("logoUrl").orEmpty(),
+        coverUrl = getString("coverUrl").orEmpty(),
         phone = getString("phone").orEmpty(),
         workingHours = getString("workingHours").orEmpty(),
         status = getString("status") ?: "active",

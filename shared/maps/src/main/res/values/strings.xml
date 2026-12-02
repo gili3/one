@@ -15,4 +15,5 @@
     <string name="loc_my_location">موقعي الحالي</string>
     <string name="loc_no_gps">تعذّر تحديد موقعك الحالي</string>
     <string name="loc_zoom_in">قرّب الخريطة أكثر لتحديد المكان بدقة</string>
+    <string name="loc_picked">نتيجة البحث: %1$s — تأكّد أن الدبوس على المكان الفعلي ثم أكّد</string>
 </resources>

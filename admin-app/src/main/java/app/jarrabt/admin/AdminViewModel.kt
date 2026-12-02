@@ -10,6 +10,7 @@ import app.jarrabt.data.AdminRepository
 import app.jarrabt.data.ImageUtils
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlaceDraft
+import app.jarrabt.data.PlaceImages
 import app.jarrabt.data.Taxon
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.storage.StorageException
@@ -80,7 +81,10 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
 
     fun clearMessages() { _ui.update { it.copy(error = null, errorDetail = null, info = null) } }
 
-    fun savePlace(context: Context, uid: String, draft: PlaceDraft, newImages: List<Uri>, onDone: () -> Unit) {
+    fun savePlace(
+        context: Context, uid: String, draft: PlaceDraft, newImages: List<Uri>,
+        newLogo: Uri?, newCover: Uri?, onDone: () -> Unit,
+    ) {
         if (draft.name.isBlank()) { _ui.update { it.copy(error = R.string.err_name_required) }; return }
         if (draft.categoryId.isBlank() || draft.cityId.isBlank() ||
             draft.lat !in -90.0..90.0 || draft.lng !in -180.0..180.0
@@ -89,8 +93,14 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
         viewModelScope.launch {
             _ui.update { it.copy(busy = true, error = null, errorDetail = null, info = null) }
             try {
-                val bytes = withContext(Dispatchers.IO) { newImages.map { ImageUtils.compress(appContext, it) } }
-                repo.savePlace(uid, draft, bytes)
+                val images = withContext(Dispatchers.IO) {
+                    PlaceImages(
+                        gallery = newImages.map { ImageUtils.compress(appContext, it) },
+                        logo = newLogo?.let { ImageUtils.compress(appContext, it, maxSide = 512) },
+                        cover = newCover?.let { ImageUtils.compress(appContext, it, maxSide = 1600) },
+                    )
+                }
+                repo.savePlace(uid, draft, images)
                 _ui.update { it.copy(busy = false, info = R.string.saved_ok) }
                 reload()
                 onDone()
