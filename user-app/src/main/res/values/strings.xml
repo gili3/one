@@ -5,7 +5,7 @@
     <string name="tab_home">الرئيسية</string>
     <string name="tab_discover">بحث</string>
     <string name="tab_feed">التجارب</string>
-    <string name="tab_map">الخريطة</string>
+    <string name="tab_map">استكشاف</string>
     <string name="tab_account">حسابي</string>
     <string name="search_hint">ابحث عن مكان</string>
     <string name="chip_all">الكل</string>
@@ -159,4 +159,20 @@
     <string name="search_events_header">فعاليات قادمة مطابقة</string>
     <string name="search_places_header">أماكن</string>
     <string name="search_location_failed">تعذّر تحديد موقعك. فعّل الموقع وامنح التطبيق الإذن ثم أعد المحاولة</string>
+    <string name="map_search_placeholder">ابحث في الخريطة</string>
+    <string name="map_search_none">لا توجد أماكن مطابقة</string>
+    <string name="map_empty">لا توجد أماكن في هذه المدينة بعد</string>
+    <string name="map_empty_category">لا توجد أماكن في هذا التصنيف</string>
+    <string name="map_rating_suffix"> · ★ %1$s</string>
+    <string name="btn_view_experiences">عرض التجارب</string>
+    <string name="btn_directions">الاتجاهات</string>
+    <string name="err_no_location">موقع هذا المكان غير محدد</string>
+    <plurals name="map_experiences_here">
+        <item quantity="zero">لا تجارب بعد في هذا الموقع</item>
+        <item quantity="one">تجربة واحدة في هذا الموقع</item>
+        <item quantity="two">تجربتان في هذا الموقع</item>
+        <item quantity="few">%1$d تجارب في هذا الموقع</item>
+        <item quantity="many">%1$d تجربة في هذا الموقع</item>
+        <item quantity="other">%1$d تجربة في هذا الموقع</item>
+    </plurals>
 </resources>

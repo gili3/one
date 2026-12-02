@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -178,13 +177,7 @@ private fun OverviewTab(place: Place, context: android.content.Context) {
         Text(place.workingHours)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            val uri = Uri.parse("geo:${place.lat},${place.lng}?q=${place.lat},${place.lng}(${Uri.encode(place.name)})")
-            try { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            catch (e: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.err_no_map_app, Toast.LENGTH_SHORT).show()
-            }
-        }) { IconLabel(Icons.Filled.Directions, stringResource(R.string.btn_open_maps)) }
+        Button(onClick = { openDirections(context, place) }) { IconLabel(Icons.Filled.Directions, stringResource(R.string.btn_open_maps)) }
         if (place.phone.isNotBlank()) {
             OutlinedButton(onClick = {
                 try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${place.phone}"))) }

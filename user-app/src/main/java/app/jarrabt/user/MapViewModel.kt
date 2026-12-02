@@ -7,13 +7,20 @@ import app.jarrabt.data.Experience
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlacesRepository
+import app.jarrabt.data.SearchFilters
+import app.jarrabt.data.SearchHit
+import app.jarrabt.data.SearchPlace
 import app.jarrabt.data.Taxon
+import app.jarrabt.data.searchPlaceOf
+import app.jarrabt.data.searchPlaces
+import app.jarrabt.data.withCoordinates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.TimeZone
 
 /** How many recent experiences the map card shows. */
 const val LATEST_ON_MAP = 2L
@@ -36,9 +43,22 @@ data class MapUi(
     val loading: Boolean = false,
     val metaLoaded: Boolean = false,
     @StringRes val error: Int? = null,
+    /** The map's own search box; matches the city's places (name, category, address, description). */
+    val query: String = "",
+    val results: List<SearchHit> = emptyList(),
 ) {
-    /** What the map draws: nearby results while in nearby mode, otherwise the city's places. */
-    val visible: List<Place> get() = if (nearbyRadius != null) nearby else places
+    val searching: Boolean get() = query.isNotBlank()
+
+    /**
+     * What the map draws: search matches while a query is typed, nearby results while in nearby mode, otherwise
+     * the city's places. Places without a location are never drawn (they would land at 0,0 in the ocean).
+     */
+    val visible: List<Place>
+        get() = when {
+            searching -> results.map { it.place }
+            nearbyRadius != null -> nearby
+            else -> places
+        }.withCoordinates()
 }
 
 class MapViewModel(private val repo: PlacesRepository, private val expRepo: ExperiencesRepository) : ViewModel() {
@@ -46,6 +66,9 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
 
     private val _ui = MutableStateFlow(MapUi())
     val ui: StateFlow<MapUi> = _ui.asStateFlow()
+
+    /** The city's places prepared once for typing; rebuilt whenever the places or category names change. */
+    private var candidates: List<SearchPlace> = emptyList()
 
     init { load() }
 
@@ -65,8 +88,34 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
         }
     }
 
-    fun selectCity(id: String) { _ui.update { it.copy(cityId = id, selected = null, nearbyRadius = null) }; viewModelScope.launch { reloadPlaces() } }
+    fun selectCity(id: String) {
+        _ui.update { it.copy(cityId = id, selected = null, nearbyRadius = null, nearbyCenter = null, nearby = emptyList(), query = "", results = emptyList()) }
+        viewModelScope.launch { reloadPlaces() }
+    }
     fun selectCategory(id: String?) { _ui.update { it.copy(categoryId = id, selected = null) }; viewModelScope.launch { reloadPlaces() } }
+
+    /** Typing searches the loaded places; it leaves nearby mode so the two never fight over what the map shows. */
+    fun setQuery(text: String) {
+        _ui.update {
+            if (text.isNotBlank()) it.copy(query = text, nearbyRadius = null, nearbyCenter = null, nearby = emptyList())
+            else it.copy(query = text, results = emptyList())
+        }
+        recomputeResults()
+    }
+
+    private fun rebuildSearch() {
+        val s = _ui.value
+        val names = s.categories.associate { it.id to it.name }
+        candidates = s.places.map { searchPlaceOf(it, names[it.categoryId].orEmpty()) }
+        recomputeResults()
+    }
+
+    private fun recomputeResults() {
+        val q = _ui.value.query
+        if (q.isBlank()) return
+        val hits = searchPlaces(candidates, q, SearchFilters(), origin = null, nowMillis = System.currentTimeMillis(), zone = TimeZone.getDefault())
+        _ui.update { if (it.query == q) it.copy(results = hits) else it }
+    }
     fun select(place: Place?) {
         _ui.update { it.copy(selected = place, selectedExperiences = emptyList()) }
         if (place == null || place.ratingCount == 0L) return
@@ -85,6 +134,7 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
         try {
             val list = repo.mapPlaces(city, s.categoryId)
             _ui.update { it.copy(places = list, loading = false) }
+            rebuildSearch()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

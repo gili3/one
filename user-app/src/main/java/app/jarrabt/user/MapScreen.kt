@@ -2,6 +2,7 @@ package app.jarrabt.user
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -17,6 +18,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,12 +52,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.data.Place
+import app.jarrabt.data.hasCoordinates
+import app.jarrabt.data.withCoordinates
+import java.util.Locale
 import coil3.compose.AsyncImage
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -74,6 +92,9 @@ private class PlaceItem(val place: Place) : ClusterItem {
     override fun getZIndex(): Float? = null
 }
 
+/** How many search matches the dropdown lists; the map itself shows them all. */
+private const val MAP_RESULTS_SHOWN = 6
+
 private fun zoomForRadius(radiusM: Int): Float = when {
     radiusM <= 500 -> 15f
     radiusM <= 1000 -> 14f
@@ -85,6 +106,7 @@ private fun zoomForRadius(radiusM: Int): Float = when {
 fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(DEFAULT_CENTER, 11f) }
     val locationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
@@ -135,10 +157,24 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
         }
     }
 
+    // Choosing a search result selects the place and flies to it (places without a location just open their card).
+    fun pick(place: Place) {
+        vm.select(place)
+        focus.clearFocus()
+        if (place.hasCoordinates()) {
+            scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(LatLng(place.lat, place.lng), 16f)) }
+        }
+    }
+
+    BackHandler(enabled = ui.selected != null || ui.searching) {
+        if (ui.selected != null) vm.select(null) else vm.setQuery("")
+    }
+
     // Fit the camera to the city's places once the map and the data are ready.
     LaunchedEffect(mapLoaded, ui.places, ui.nearbyRadius) {
-        if (!mapLoaded || ui.nearbyRadius != null || ui.places.isEmpty()) return@LaunchedEffect
-        val pts = ui.places.map { LatLng(it.lat, it.lng) }
+        if (!mapLoaded || ui.nearbyRadius != null || ui.searching) return@LaunchedEffect
+        val pts = ui.places.withCoordinates().map { LatLng(it.lat, it.lng) }
+        if (pts.isEmpty()) return@LaunchedEffect
         if (pts.size == 1) {
             camera.animate(CameraUpdateFactory.newLatLngZoom(pts.first(), 15f))
         } else {
@@ -154,7 +190,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             properties = MapProperties(isMyLocationEnabled = hasLocation),
             uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = hasLocation, mapToolbarEnabled = false),
             onMapLoaded = { mapLoaded = true },
-            onMapClick = { vm.select(null) },
+            onMapClick = { focus.clearFocus(); vm.select(null) },
         ) {
             Clustering(
                 items = items,
@@ -177,19 +213,65 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             }
         }
 
-        // Filters (top).
-        Surface(
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(8.dp).alpha(0.95f),
-            shape = MaterialTheme.shapes.large, tonalElevation = 3.dp,
+        // Top: the map's own search box (design: «ابحث في الخريطة»), then either its matches or the filters.
+        Column(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (ui.metaLoaded && ui.cities.isEmpty()) Text(stringResource(R.string.no_city))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ui.cities.forEach { c -> FilterChip(selected = ui.cityId == c.id, onClick = { vm.selectCity(c.id) }, label = { Text(c.name) }) }
+            Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, shadowElevation = 2.dp) {
+                OutlinedTextField(
+                    value = ui.query,
+                    onValueChange = vm::setQuery,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    placeholder = { Text(stringResource(R.string.map_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (ui.query.isNotEmpty()) {
+                            IconButton(onClick = { vm.setQuery("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { ui.results.firstOrNull()?.let { pick(it.place) } ?: focus.clearFocus() }),
+                )
+            }
+
+            if (ui.searching && ui.selected == null) {
+                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 2.dp) {
+                    if (ui.results.isEmpty()) {
+                        Text(stringResource(R.string.map_search_none), Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Column {
+                            ui.results.take(MAP_RESULTS_SHOWN).forEach { hit ->
+                                Column(
+                                    Modifier.fillMaxWidth().clickable { pick(hit.place) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(hit.place.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val sub = listOf(hit.categoryName, ratingText(hit.place)).filter { it.isNotBlank() }.joinToString(" · ")
+                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = ui.categoryId == null, onClick = { vm.selectCategory(null) }, label = { Text(stringResource(R.string.chip_all)) })
-                    ui.categories.forEach { c -> FilterChip(selected = ui.categoryId == c.id, onClick = { vm.selectCategory(c.id) }, label = { Text(c.name) }) }
+            } else if (!ui.searching) {
+                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp, modifier = Modifier.alpha(0.95f)) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (ui.metaLoaded && ui.cities.isEmpty()) Text(stringResource(R.string.no_city))
+                        if (ui.cities.size > 1) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ui.cities.forEach { c -> FilterChip(selected = ui.cityId == c.id, onClick = { vm.selectCity(c.id) }, label = { Text(c.name) }) }
+                            }
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = ui.categoryId == null, onClick = { vm.selectCategory(null) }, label = { Text(stringResource(R.string.chip_all)) })
+                            ui.categories.forEach { c -> FilterChip(selected = ui.categoryId == c.id, onClick = { vm.selectCategory(c.id) }, label = { Text(c.name) }) }
+                        }
+                    }
                 }
             }
         }
@@ -210,9 +292,19 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
                 val blocked by BlockList.ids.collectAsStateWithLifecycle()
                 PlaceSheet(
                     sel, categoryNames[sel.categoryId], ui.selectedExperiences.filter { it.userId !in blocked },
-                    onOpen = { onOpen(sel.id) }, onClose = { vm.select(null) },
+                    onOpen = { onOpen(sel.id) }, onDirections = { openDirections(context, sel) }, onClose = { vm.select(null) },
                 )
-            } else {
+            } else if (!ui.searching) {
+                val cityEmpty = ui.metaLoaded && !ui.loading && ui.error == null && ui.cities.isNotEmpty() &&
+                    ui.places.isEmpty() && ui.nearbyRadius == null
+                if (cityEmpty) {
+                    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp) {
+                        Text(
+                            stringResource(if (ui.categoryId != null) R.string.map_empty_category else R.string.map_empty),
+                            Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(stringResource(R.string.nearby_title), style = MaterialTheme.typography.titleSmall)
@@ -239,46 +331,53 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
 
 @Composable
 private fun PlaceSheet(
-    place: Place, categoryName: String?, latest: List<app.jarrabt.data.Experience>, onOpen: () -> Unit, onClose: () -> Unit,
+    place: Place, categoryName: String?, latest: List<app.jarrabt.data.Experience>,
+    onOpen: () -> Unit, onDirections: () -> Unit, onClose: () -> Unit,
 ) {
+    val resources = LocalContext.current.resources
+    val count = place.ratingCount.toInt()
+    // Design: «12 تجربة في هذا الموقع · ★ 4.6». The star part only when there is a rating.
+    val summary = resources.getQuantityString(R.plurals.map_experiences_here, count, count) +
+        if (count > 0) stringResource(R.string.map_rating_suffix, String.format(Locale.US, "%.1f", place.ratingAvg)) else ""
     Card(Modifier.fillMaxWidth()) {
-      Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val image = place.cardImageUrl()
-        if (image.isNotBlank()) {
-            AsyncImage(
-                model = image, contentDescription = place.name, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(120.dp).clip(MaterialTheme.shapes.medium),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (place.logoUrl.isNotBlank()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val image = place.cardImageUrl()
+            if (image.isNotBlank()) {
                 AsyncImage(
-                    model = place.logoUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                    model = image, contentDescription = place.name, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(120.dp).clip(MaterialTheme.shapes.medium),
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(place.name, style = MaterialTheme.typography.titleMedium)
-                categoryName?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-                Text(ratingText(place), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (place.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = place.logoUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(48.dp).clip(CircleShape),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(place.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    categoryName?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.btn_close)) }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onOpen) { Text(stringResource(R.string.btn_view_details)) }
-            TextButton(onClick = onClose) { Text(stringResource(R.string.btn_close)) }
-        }
-        if (latest.isNotEmpty()) {
-            Text(stringResource(R.string.map_latest_experiences), style = MaterialTheme.typography.titleSmall)
-            latest.forEach { e ->
-                Column(Modifier.clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(e.userName, style = MaterialTheme.typography.labelLarge)
-                        Stars(e.rating, size = 14)
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (latest.isNotEmpty()) {
+                Text(stringResource(R.string.map_latest_experiences), style = MaterialTheme.typography.titleSmall)
+                latest.forEach { e ->
+                    Column(Modifier.clickable(onClick = onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.userName, style = MaterialTheme.typography.labelLarge)
+                            Stars(e.rating, size = 14)
+                        }
+                        if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpen, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.btn_view_experiences)) }
+                OutlinedButton(onClick = onDirections) { Text(stringResource(R.string.btn_directions)) }
+            }
         }
-      }
     }
 }
