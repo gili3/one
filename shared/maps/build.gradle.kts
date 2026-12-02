@@ -21,5 +21,8 @@ dependencies {
     api(libs.play.services.maps)
     api(libs.maps.compose)
     implementation(libs.play.services.location)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.coroutines.android)
     testImplementation(libs.junit)
 }
