@@ -59,12 +59,15 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun Stars(rating: Int, size: Int = 28, onChange: ((Int) -> Unit)? = null) {
+fun Stars(
+    rating: Int, size: Int = 28, onChange: ((Int) -> Unit)? = null,
+    tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF9A6700),
+) {
     Row {
         (1..5).forEach { i ->
             androidx.compose.material3.Icon(
                 if (i <= rating) Icons.Filled.Star else Icons.Outlined.StarBorder, contentDescription = null,
-                tint = androidx.compose.ui.graphics.Color(0xFF9A6700),
+                tint = tint,
                 modifier = (if (onChange != null) Modifier.clickable { onChange(i) }.padding(horizontal = 2.dp) else Modifier).size(size.dp),
             )
         }
@@ -82,7 +85,8 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
     var showDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(ui.done) { if (ui.done) onBack() }
+    LaunchedEffect(Unit) { vm.refreshIfStale() }
+    LaunchedEffect(ui.done) { if (ui.done) { vm.consumeDone(); onBack() } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_EXPERIENCE_PHOTOS)) { vm.addPhotos(it) }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { vm.addVideo(context, it) }
@@ -111,6 +115,7 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
 
         Text(stringResource(R.string.exp_rating))
         Stars(ui.rating, onChange = vm::setRating)
+        TagChips(selected = ui.tags, onToggle = vm::toggleTag)
 
         OutlinedTextField(
             value = ui.text, onValueChange = vm::setText, modifier = Modifier.fillMaxWidth().height(160.dp),
@@ -188,7 +193,7 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
 }
 
 @Composable
-private fun PhotoThumb(model: Any, onRemove: () -> Unit) {
+internal fun PhotoThumb(model: Any, onRemove: () -> Unit) {
     Box {
         AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp))
         androidx.compose.material3.Icon(

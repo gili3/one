@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.jarrabt.core.designsystem.BrandChip
+import app.jarrabt.core.designsystem.JarrabtColors
 import app.jarrabt.data.Place
 import app.jarrabt.data.hasCoordinates
 import app.jarrabt.data.withCoordinates
@@ -90,6 +93,26 @@ private class PlaceItem(val place: Place) : ClusterItem {
     override fun getTitle(): String = place.name
     override fun getSnippet(): String? = null
     override fun getZIndex(): Float? = null
+}
+
+/** White floating panel with the brand card outline: the same look as the design's cards (no Material tonal tint). */
+@Composable
+private fun MapPanel(modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp), content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, JarrabtColors.CardBorder), shadowElevation = 4.dp, content = content,
+    )
+}
+
+/** Cluster bubble in brand teal (the library's default one is blue). */
+@Composable
+private fun ClusterBubble(count: Int) {
+    Surface(
+        modifier = Modifier.size(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary, border = BorderStroke(3.dp, Color.White), shadowElevation = 4.dp,
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Text(count.toString(), fontWeight = FontWeight.ExtraBold) }
+    }
 }
 
 /** How many search matches the dropdown lists; the map itself shows them all. */
@@ -200,6 +223,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
                     true
                 },
                 onClusterItemClick = { item -> vm.select(item.place); false },
+                clusterContent = { cluster -> ClusterBubble(cluster.size) },
                 clusterItemContent = { item -> PlaceMarker(item.place, markerImages[item.place.id]) },
             )
             val center = ui.nearbyCenter
@@ -218,7 +242,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 3.dp, shadowElevation = 2.dp) {
+            MapPanel(shape = RoundedCornerShape(24.dp)) {
                 OutlinedTextField(
                     value = ui.query,
                     onValueChange = vm::setQuery,
@@ -240,7 +264,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             }
 
             if (ui.searching && ui.selected == null) {
-                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 2.dp) {
+                MapPanel {
                     if (ui.results.isEmpty()) {
                         Text(stringResource(R.string.map_search_none), Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                     } else {
@@ -259,18 +283,32 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
                     }
                 }
             } else if (!ui.searching) {
-                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp, modifier = Modifier.alpha(0.95f)) {
-                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (ui.metaLoaded && ui.cities.isEmpty()) Text(stringResource(R.string.no_city))
-                        if (ui.cities.size > 1) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ui.cities.forEach { c -> FilterChip(selected = ui.cityId == c.id, onClick = { vm.selectCity(c.id) }, label = { Text(c.name) }) }
-                            }
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = ui.categoryId == null, onClick = { vm.selectCategory(null) }, label = { Text(stringResource(R.string.chip_all)) })
-                            ui.categories.forEach { c -> FilterChip(selected = ui.categoryId == c.id, onClick = { vm.selectCategory(c.id) }, label = { Text(c.name) }) }
-                        }
+                // Chips float straight on the map (white pills, as in the design) instead of sitting in a tinted panel.
+                if (ui.metaLoaded && ui.cities.isEmpty()) {
+                    MapPanel { Text(stringResource(R.string.no_city), Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
+                }
+                if (ui.cities.size > 1) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ui.cities.forEach { c -> BrandChip(selected = ui.cityId == c.id, label = c.name, onClick = { vm.selectCity(c.id) }) }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BrandChip(selected = ui.categoryId == null, label = stringResource(R.string.chip_all), onClick = { vm.selectCategory(null) })
+                    ui.categories.forEach { c -> BrandChip(selected = ui.categoryId == c.id, label = c.name, onClick = { vm.selectCategory(c.id) }) }
+                }
+                // «أماكن حولك»: a label pill then the three radii, all in one scrolling row under the categories.
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MapPanel(shape = RoundedCornerShape(22.dp)) {
+                        Text(
+                            stringResource(R.string.nearby_title), Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    NEARBY_RADII.forEach { r ->
+                        BrandChip(
+                            selected = ui.nearbyRadius == r, onClick = { onRadius(r) },
+                            label = if (r >= 1000) stringResource(R.string.radius_km, r / 1000) else stringResource(R.string.radius_m, r),
+                        )
                     }
                 }
             }
@@ -280,7 +318,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (ui.loading) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             ui.error?.let { err ->
-                Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                MapPanel(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(err), color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                         TextButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
@@ -298,30 +336,19 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
                 val cityEmpty = ui.metaLoaded && !ui.loading && ui.error == null && ui.cities.isNotEmpty() &&
                     ui.places.isEmpty() && ui.nearbyRadius == null
                 if (cityEmpty) {
-                    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp) {
+                    MapPanel(Modifier.align(Alignment.CenterHorizontally), shape = RoundedCornerShape(22.dp)) {
                         Text(
                             stringResource(if (ui.categoryId != null) R.string.map_empty_category else R.string.map_empty),
                             Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
-                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.nearby_title), style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            NEARBY_RADII.forEach { r ->
-                                FilterChip(
-                                    selected = ui.nearbyRadius == r, onClick = { onRadius(r) },
-                                    label = { Text(if (r >= 1000) stringResource(R.string.radius_km, r / 1000) else stringResource(R.string.radius_m, r)) },
-                                )
-                            }
-                        }
-                        if (ui.nearbyRadius != null && !ui.loading) {
-                            Text(
-                                if (ui.nearby.isEmpty()) stringResource(R.string.nearby_empty) else stringResource(R.string.nearby_count, ui.nearby.size),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
+                if (ui.nearbyRadius != null && !ui.loading) {
+                    MapPanel(Modifier.align(Alignment.CenterHorizontally), shape = RoundedCornerShape(22.dp)) {
+                        Text(
+                            if (ui.nearby.isEmpty()) stringResource(R.string.nearby_empty) else stringResource(R.string.nearby_count, ui.nearby.size),
+                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }
@@ -339,7 +366,11 @@ private fun PlaceSheet(
     // Design: «12 تجربة في هذا الموقع · ★ 4.6». The star part only when there is a rating.
     val summary = resources.getQuantityString(R.plurals.map_experiences_here, count, count) +
         if (count > 0) stringResource(R.string.map_rating_suffix, String.format(Locale.US, "%.1f", place.ratingAvg)) else ""
-    Card(Modifier.fillMaxWidth()) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val image = place.cardImageUrl()
             if (image.isNotBlank()) {

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.core.designsystem.jarrabtGradient
+import app.jarrabt.core.designsystem.BrandChip
 import app.jarrabt.data.OpenStatus
 import app.jarrabt.data.SearchHit
 import app.jarrabt.data.SearchSort
@@ -220,21 +221,10 @@ private fun CenteredMessage(text: String) {
     Text(text, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
 }
 
-/** Pill chip from the design: white with a teal outline, filled teal with white text when selected. */
+/** Pill chip from the design; one shared look for Search and Map. */
 @Composable
-private fun SearchChip(selected: Boolean, label: String, onClick: () -> Unit, loading: Boolean = false) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        shape = RoundedCornerShape(22.dp),
-        leadingIcon = if (loading) ({ CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) }) else null,
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    )
-}
+private fun SearchChip(selected: Boolean, label: String, onClick: () -> Unit, loading: Boolean = false) =
+    BrandChip(selected = selected, label = label, onClick = onClick, loading = loading)
 
 /** Result row from the design: 72dp thumbnail, name, "category · distance · rating", then the open/closed line. */
 @Composable

@@ -26,6 +26,8 @@ data class Experience(
     val likeCount: Long,
     val commentCount: Long,
     val createdAtMillis: Long,
+    /** Quick tags (keys of [EXPERIENCE_TAG_KEYS]); unknown keys are dropped when read. */
+    val tags: List<String> = emptyList(),
 )
 
 /** What the author edits; everything else is derived from the place and the signed-in user. */
@@ -35,6 +37,7 @@ data class ExperienceInput(
     val visitDateMillis: Long,
     val keptPhotos: List<String>,
     val keptVideos: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
 )
 
 data class ExperiencePage(val items: List<Experience>, val cursor: DocumentSnapshot?, val endReached: Boolean)
@@ -58,5 +61,6 @@ fun DocumentSnapshot.toExperience(): Experience? {
         likeCount = getLong("likeCount") ?: 0L,
         commentCount = getLong("commentCount") ?: 0L,
         createdAtMillis = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+        tags = sanitizeExperienceTags((get("tags") as? List<*>)?.filterIsInstance<String>().orEmpty()),
     )
 }

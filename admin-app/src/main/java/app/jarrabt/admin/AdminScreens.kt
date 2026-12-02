@@ -48,7 +48,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.jarrabt.data.Place
+import app.jarrabt.data.MAX_PLACE_TAGS
 import app.jarrabt.data.PlaceDraft
+import app.jarrabt.data.formatPlaceTags
+import app.jarrabt.data.parsePlaceTags
 import app.jarrabt.data.Taxon
 import app.jarrabt.maps.LocationPickerField
 import coil3.compose.AsyncImage
@@ -107,6 +110,7 @@ fun PlaceFormScreen(
     var address by rememberSaveable { mutableStateOf(initial?.address.orEmpty()) }
     var phone by rememberSaveable { mutableStateOf(initial?.phone.orEmpty()) }
     var hours by rememberSaveable { mutableStateOf(initial?.workingHours.orEmpty()) }
+    var tagsText by rememberSaveable { mutableStateOf(formatPlaceTags(initial?.tags.orEmpty())) }
     // Location comes from the map picker. A stored (0, 0) means "never set" (the model's default), not a real place.
     val hasInitialLocation = initial != null && !(initial.lat == 0.0 && initial.lng == 0.0)
     var lat by rememberSaveable { mutableStateOf<Double?>(if (hasInitialLocation) initial?.lat else null) }
@@ -179,6 +183,11 @@ fun PlaceFormScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(hours, { hours = it }, label = { Text(stringResource(R.string.f_hours)) }, minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            tagsText, { tagsText = it }, label = { Text(stringResource(R.string.f_tags)) },
+            supportingText = { Text(stringResource(R.string.f_tags_hint, MAX_PLACE_TAGS)) },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
         LocationPickerField(
             lat = lat, lng = lng, modifier = Modifier.fillMaxWidth(),
             onPick = { la, lo -> lat = la; lng = lo },
@@ -248,7 +257,7 @@ fun PlaceFormScreen(
                     lat = lat ?: Double.NaN,
                     lng = lng ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,
-                    logoUrl = logoUrl, coverUrl = coverUrl,
+                    logoUrl = logoUrl, coverUrl = coverUrl, tags = parsePlaceTags(tagsText),
                 )
                 onSave(draft, picked, newLogo, newCover)
             },

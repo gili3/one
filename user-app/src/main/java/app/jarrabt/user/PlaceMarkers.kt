@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -88,8 +89,8 @@ fun PlaceMarker(place: Place, image: ImageBitmap?) {
     Surface(
         modifier = Modifier.size(48.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
+        color = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(3.dp, Color.White),
         shadowElevation = 4.dp,
     ) {
         if (image != null) {
@@ -101,7 +102,7 @@ fun PlaceMarker(place: Place, image: ImageBitmap?) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Text(
                     place.name.trim().take(1), style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }

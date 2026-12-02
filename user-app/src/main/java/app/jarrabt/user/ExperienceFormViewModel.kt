@@ -16,6 +16,7 @@ import app.jarrabt.data.MAX_EXPERIENCE_VIDEOS
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlacesRepository
+import app.jarrabt.data.toggleExperienceTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,7 @@ data class ExperienceFormUi(
     val newPhotos: List<Uri> = emptyList(),
     val keptVideos: List<String> = emptyList(),
     val newVideos: List<Uri> = emptyList(),
+    val tags: List<String> = emptyList(),
     val saving: Boolean = false,
     val done: Boolean = false,
     @StringRes val error: Int? = null,
@@ -56,6 +58,12 @@ class ExperienceFormViewModel(
 
     init { load() }
 
+    // The ViewModel outlives the screen (Activity scope). After a successful submit/delete the screen closes itself,
+    // so `done` must be consumed and the next open must start from fresh data instead of closing immediately.
+    private var stale = false
+    fun consumeDone() { stale = true; _ui.update { it.copy(done = false) } }
+    fun refreshIfStale() { if (stale) { stale = false; load() } }
+
     fun load() {
         viewModelScope.launch {
             _ui.value = ExperienceFormUi(loading = true)
@@ -68,6 +76,7 @@ class ExperienceFormViewModel(
                     visitDateMillis = mine?.visitDateMillis?.takeIf { it > 0 } ?: System.currentTimeMillis(),
                     keptPhotos = mine?.photos.orEmpty(),
                     keptVideos = mine?.videos.orEmpty(),
+                    tags = mine?.tags.orEmpty(),
                     error = if (place == null) R.string.place_not_found else null,
                 )
             } catch (e: CancellationException) {
@@ -80,6 +89,7 @@ class ExperienceFormViewModel(
 
     fun setRating(r: Int) = _ui.update { it.copy(rating = r) }
     fun setText(t: String) = _ui.update { it.copy(text = t.take(MAX_EXPERIENCE_TEXT)) }
+    fun toggleTag(key: String) = _ui.update { it.copy(tags = toggleExperienceTag(it.tags, key)) }
     fun setDate(millis: Long) = _ui.update { it.copy(visitDateMillis = millis) }
     fun removeKept(url: String) = _ui.update { it.copy(keptPhotos = it.keptPhotos - url) }
     fun removeNew(uri: Uri) = _ui.update { it.copy(newPhotos = it.newPhotos - uri) }
@@ -117,7 +127,7 @@ class ExperienceFormViewModel(
             _ui.update { it.copy(saving = true, error = null) }
             try {
                 val images = withContext(Dispatchers.IO) { s.newPhotos.map { ImageUtils.compress(app, it) } }
-                repo.save(uid, place, ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos, s.keptVideos), images, s.newVideos)
+                repo.save(uid, place, ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos, s.keptVideos, s.tags), images, s.newVideos)
                 _ui.update { it.copy(saving = false, done = true) }
             } catch (e: CancellationException) {
                 throw e

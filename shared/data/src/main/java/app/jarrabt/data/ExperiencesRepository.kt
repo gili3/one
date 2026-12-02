@@ -106,11 +106,12 @@ class ExperiencesRepository(
         // The rules require visitDate <= server time; stay a minute behind to tolerate clock skew.
         val visit = Timestamp(Date(minOf(input.visitDateMillis, System.currentTimeMillis() - 60_000)))
         val text = input.text.trim()
+        val tags = sanitizeExperienceTags(input.tags)
 
         if (existing.exists()) {
             ref.update(
                 mapOf(
-                    "text" to text, "photos" to photos, "videos" to videos, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "updatedAt" to FieldValue.serverTimestamp(),
                 ),
             ).await()
@@ -132,7 +133,7 @@ class ExperiencesRepository(
                     "userId" to uid, "userName" to userName,
                     "placeId" to place.id, "placeName" to place.name,
                     "lat" to place.lat, "lng" to place.lng, "geohash" to place.geohash,
-                    "text" to text, "photos" to photos, "videos" to videos, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "likeCount" to 0, "commentCount" to 0,
                     "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
                 ),

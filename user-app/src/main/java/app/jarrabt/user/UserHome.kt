@@ -10,10 +10,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
@@ -43,7 +42,6 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     var writeFor by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(session.uid) { if (!session.isGuest) BlockList.load(session.uid) }
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
-    var savedOpen by rememberSaveable { mutableStateOf(false) }
     var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = blockedOpen) { blockedOpen = false }
@@ -58,8 +56,6 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     BackHandler(enabled = openPlace != null && writeFor == null && commentsFor == null && ratingsFor == null) { openPlace = null }
     // An event detail closes after the place it may have opened (place screens take precedence below).
     BackHandler(enabled = openEvent != null && openPlace == null && writeFor == null && commentsFor == null && ratingsFor == null) { openEvent = null }
-    // Saved list sits above the place detail it opens, so it closes last-in-first-out with it.
-    BackHandler(enabled = savedOpen && openPlace == null) { savedOpen = false }
 
     val commentsId = commentsFor
     if (commentsId != null) {
@@ -80,7 +76,19 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     }
     val openId = openPlace
     if (openId != null) {
-        PlaceDetailScreen(placeId = openId, session = session, onBack = { openPlace = null }, onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it }, onOpenRatings = { ratingsFor = openId })
+        Scaffold(
+            bottomBar = {
+                UserNavBar(selected = tab, onSelect = { tab = it; openPlace = null; openEvent = null })
+            },
+        ) { padding ->
+            PlaceDetailScreen(
+                placeId = openId, session = session, onBack = { openPlace = null },
+                onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it }, onOpenRatings = { ratingsFor = openId },
+                // The event screen links back to the place, so the place is closed rather than stacked under it.
+                onOpenEvent = { openPlace = null; openEvent = it },
+                modifier = Modifier.padding(padding),
+            )
+        }
         return
     }
     val eventId = openEvent
@@ -88,51 +96,20 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
         EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it })
         return
     }
-    if (savedOpen) {
-        SavedPlacesScreen(session = session, onBack = { savedOpen = false }, onOpen = { openPlace = it })
-        return
-    }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(if (tab == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = null) }, label = { Text(stringResource(R.string.tab_home)) },
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(if (tab == 1) Icons.Filled.Search else Icons.Outlined.Search, contentDescription = null) }, label = { Text(stringResource(R.string.tab_discover)) },
-                )
-                NavigationBarItem(
-                    selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(if (tab == 2) Icons.Filled.RateReview else Icons.Outlined.RateReview, contentDescription = null) }, label = { Text(stringResource(R.string.tab_feed)) },
-                )
-                NavigationBarItem(
-                    selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(if (tab == 3) Icons.Filled.Map else Icons.Outlined.Map, contentDescription = null) }, label = { Text(stringResource(R.string.tab_map)) },
-                )
-                NavigationBarItem(
-                    selected = tab == 4, onClick = { tab = 4 },
-                    icon = { Icon(if (tab == 4) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text(stringResource(R.string.tab_account)) },
-                )
-            }
+            UserNavBar(selected = tab, onSelect = { tab = it })
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it })
                 1 -> SearchScreen(onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
-                2 -> FeedScreen(session = session, onOpenPlace = { openPlace = it }, onOpenComments = { commentsFor = it })
-                3 -> MapScreen(onOpen = { openPlace = it })
+                2 -> MapScreen(onOpen = { openPlace = it })
+                3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it })
                 else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     if (!session.isGuest) {
-                        androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { savedOpen = true },
-                            leadingContent = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) },
-                            headlineContent = { Text(stringResource(R.string.saved_title)) },
-                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        )
                         androidx.compose.material3.ListItem(
                             modifier = Modifier.clickable { blockedOpen = true },
                             leadingContent = { Icon(Icons.Outlined.Block, contentDescription = null) },
@@ -144,5 +121,32 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
                 }
             }
         }
+    }
+}
+
+/** The five bottom tabs; also shown under the place page (design page 4) where choosing a tab leaves the place. */
+@Composable
+private fun UserNavBar(selected: Int, onSelect: (Int) -> Unit) {
+    NavigationBar {
+        NavigationBarItem(
+            selected = selected == 0, onClick = { onSelect(0) },
+            icon = { Icon(if (selected == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = null) }, label = { Text(stringResource(R.string.tab_home)) },
+        )
+        NavigationBarItem(
+            selected = selected == 1, onClick = { onSelect(1) },
+            icon = { Icon(if (selected == 1) Icons.Filled.Search else Icons.Outlined.Search, contentDescription = null) }, label = { Text(stringResource(R.string.tab_discover)) },
+        )
+        NavigationBarItem(
+            selected = selected == 2, onClick = { onSelect(2) },
+            icon = { Icon(if (selected == 2) Icons.Filled.Map else Icons.Outlined.Map, contentDescription = null) }, label = { Text(stringResource(R.string.tab_map)) },
+        )
+        NavigationBarItem(
+            selected = selected == 3, onClick = { onSelect(3) },
+            icon = { Icon(if (selected == 3) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = null) }, label = { Text(stringResource(R.string.tab_saved)) },
+        )
+        NavigationBarItem(
+            selected = selected == 4, onClick = { onSelect(4) },
+            icon = { Icon(if (selected == 4) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text(stringResource(R.string.tab_account)) },
+        )
     }
 }

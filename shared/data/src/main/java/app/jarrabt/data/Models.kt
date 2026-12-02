@@ -30,6 +30,10 @@ data class Place(
     val ratingCount: Long,
     /** Star (1..5) → number of approved experiences, maintained by the `onExperienceWritten` trigger. */
     val ratingDist: Map<Int, Long> = emptyMap(),
+    /** Staff hashtags without "#" (≤ [MAX_PLACE_TAGS]). */
+    val tags: List<String> = emptyList(),
+    /** How many users saved this place; maintained by the `onSavedPlaceWritten` Function, never by clients. */
+    val saveCount: Long = 0L,
 )
 
 enum class PlaceSort { TOP, NEWEST }
@@ -65,5 +69,7 @@ fun DocumentSnapshot.toPlace(): Place? {
         ratingDist = (get("ratingDist") as? Map<*, *>)?.let { m ->
             (1..5).associateWith { star -> (m[star.toString()] as? Number)?.toLong() ?: 0L }
         }.orEmpty(),
+        tags = (get("tags") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        saveCount = getLong("saveCount") ?: 0L,
     )
 }

@@ -26,6 +26,8 @@ data class PlaceDraft(
     /** Current official logo / cover URL; empty string removes it. A new upload replaces it. */
     val logoUrl: String = "",
     val coverUrl: String = "",
+    /** Hashtags shown on the place page; use [parsePlaceTags] to build from the form text. */
+    val tags: List<String> = emptyList(),
 )
 
 /** Freshly picked, already compressed official images for one save. */
@@ -73,6 +75,7 @@ class AdminRepository(
             "address" to draft.address.trim(),
             "phone" to draft.phone.trim(),
             "workingHours" to draft.workingHours.trim(),
+            "tags" to parsePlaceTags(formatPlaceTags(draft.tags)),
             "lat" to draft.lat,
             "lng" to draft.lng,
             "geohash" to Geohash.encode(draft.lat, draft.lng, 9),

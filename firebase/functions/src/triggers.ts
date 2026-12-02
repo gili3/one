@@ -34,6 +34,18 @@ export const onExperienceWritten = onDocumentWritten({ document: 'experiences/{i
   await Promise.all([...ids].map(recomputePlace));
 });
 
+/**
+ * Keeps `places.saveCount` equal to the number of users who saved the place (idempotent recount, like recomputePlace).
+ * Needs the collection-group index override on savedPlaces.placeId (firestore.indexes.json).
+ */
+export const onSavedPlaceWritten = onDocumentWritten({ document: 'users/{uid}/savedPlaces/{placeId}', region: REGION }, async (event) => {
+  const placeId = event.params.placeId;
+  const placeRef = db.collection('places').doc(placeId);
+  if (!(await placeRef.get()).exists) return;
+  const n = await db.collectionGroup('savedPlaces').where('placeId', '==', placeId).count().get();
+  await placeRef.update({ saveCount: n.data().count });
+});
+
 export const onCommentWritten = onDocumentWritten({ document: 'comments/{id}', region: REGION }, async (event) => {
   const ids = new Set<string>();
   const b = event.data?.before.data(); const a = event.data?.after.data();
@@ -61,7 +73,7 @@ export const onLikeWritten = onDocumentWritten({ document: 'likes/{id}', region:
 });
 
 // ---- audit trail for admin-managed collections (actor comes from the rules-enforced lastModifiedBy) ----
-const AGGREGATE_FIELDS = ['ratingAvg', 'ratingCount', 'ratingDist', 'updatedAt'];
+const AGGREGATE_FIELDS = ['ratingAvg', 'ratingCount', 'ratingDist', 'saveCount', 'updatedAt'];
 function strip(d: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (!d) return undefined;
   const o = { ...d }; AGGREGATE_FIELDS.forEach((k) => delete o[k]); return o;

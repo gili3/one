@@ -3,6 +3,8 @@ package app.jarrabt.user
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.jarrabt.data.Event
+import app.jarrabt.data.EventsRepository
 import app.jarrabt.data.Experience
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.Place
@@ -19,12 +21,20 @@ data class PlaceDetailUi(
     val loading: Boolean = true,
     val place: Place? = null,
     val saved: Boolean = false,
+    /** [saved] as read when the page loaded; the shown save count adds only the user's own change on top (see [shownSaveCount]). */
+    val savedWhenLoaded: Boolean = false,
     val categoryName: String = "",
     val experiences: List<Experience> = emptyList(),
     val mine: Experience? = null,
     val expLoading: Boolean = false,
     val expEnd: Boolean = false,
     val expError: Boolean = false,
+    /** True from the moment the inline composer sent an experience until the user's own experience has been re-read. */
+    val justSent: Boolean = false,
+    val events: List<Event> = emptyList(),
+    val eventsLoading: Boolean = false,
+    val eventsLoaded: Boolean = false,
+    val eventsError: Boolean = false,
     @StringRes val error: Int? = null,
 )
 
@@ -34,6 +44,7 @@ class PlaceDetailViewModel(
     private val isGuest: Boolean,
     private val repo: PlacesRepository = PlacesRepository(),
     private val expRepo: ExperiencesRepository = ExperiencesRepository(),
+    private val eventsRepo: EventsRepository = EventsRepository(),
 ) : ViewModel() {
     private val _ui = MutableStateFlow(PlaceDetailUi())
     val ui: StateFlow<PlaceDetailUi> = _ui.asStateFlow()
@@ -47,7 +58,7 @@ class PlaceDetailViewModel(
                 val place = repo.place(placeId)
                 val saved = if (!isGuest && place != null) runCatching { repo.isSaved(uid, placeId) }.getOrDefault(false) else false
                 val categoryName = place?.let { p -> runCatching { repo.categories() }.getOrDefault(emptyList()).firstOrNull { it.id == p.categoryId }?.name }.orEmpty()
-                _ui.update { it.copy(loading = false, place = place, saved = saved, categoryName = categoryName, error = null) }
+                _ui.update { it.copy(loading = false, place = place, saved = saved, savedWhenLoaded = saved, categoryName = categoryName, error = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -65,8 +76,36 @@ class PlaceDetailViewModel(
         loadMoreExperiences()
         if (!isGuest) viewModelScope.launch {
             val mine = runCatching { expRepo.mine(placeId, uid) }.getOrNull()
-            _ui.update { it.copy(mine = mine) }
+            _ui.update { it.copy(mine = mine, justSent = false) }
         }
+    }
+
+    /** The inline composer sent an experience: hide it right away and re-read the user's own (now pending) one. */
+    fun onExperienceSent() {
+        _ui.update { it.copy(justSent = true) }
+        reloadExperiences()
+    }
+
+    /** Upcoming published events at this place; loaded once when the activity tab is first opened. */
+    fun loadEvents() {
+        val s = _ui.value
+        if (s.eventsLoading || s.eventsLoaded) return
+        viewModelScope.launch {
+            _ui.update { it.copy(eventsLoading = true, eventsError = false) }
+            try {
+                val events = eventsRepo.forPlace(placeId)
+                _ui.update { it.copy(events = events, eventsLoading = false, eventsLoaded = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(eventsLoading = false, eventsError = true) }
+            }
+        }
+    }
+
+    fun retryEvents() {
+        _ui.update { it.copy(eventsLoaded = false) }
+        loadEvents()
     }
 
     fun loadMoreExperiences() {

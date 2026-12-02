@@ -4,7 +4,7 @@
     <string name="app_name">Locway</string>
     <string name="tab_home">الرئيسية</string>
     <string name="tab_discover">بحث</string>
-    <string name="tab_feed">التجارب</string>
+    <string name="tab_saved">المفضلة</string>
     <string name="tab_map">استكشاف</string>
     <string name="tab_account">حسابي</string>
     <string name="search_hint">ابحث عن مكان</string>
@@ -78,11 +78,6 @@
     <string name="exp_delete">حذف تجربتي</string>
     <string name="exp_delete_confirm">سيتم حذف تجربتك وصورها نهائياً.</string>
     <string name="err_save_experience">تعذّر الحفظ، تحقق من الاتصال وأن بريدك مؤكَّد</string>
-    <string name="feed_all">الكل</string>
-    <string name="feed_nearby">القريبة</string>
-    <string name="feed_top">الأعلى تقييماً</string>
-    <string name="feed_nearby_note">تجارب ضمن 3 كم من موقعك</string>
-    <string name="feed_need_location">نحتاج موقعك لعرض التجارب القريبة</string>
     <string name="feed_allow_location">السماح بالموقع</string>
     <string name="comments_title">التعليقات</string>
     <string name="comments_count">تعليقات (%1$d)</string>
@@ -175,4 +170,31 @@
         <item quantity="many">%1$d تجربة في هذا الموقع</item>
         <item quantity="other">%1$d تجربة في هذا الموقع</item>
     </plurals>
+    <!-- Place page (design page 4: تفاصيل المكان) -->
+    <string name="tab_activity">النشاط</string>
+    <string name="tab_posts">المنشورات</string>
+    <string name="tab_ratings">التقييمات</string>
+    <string name="place_status_open">مفتوح · %1$s</string>
+    <string name="place_status_closed">مغلق · %1$s</string>
+    <string name="place_save_count">%1$d حفظ</string>
+    <string name="place_tag_fmt">#%1$s</string>
+    <string name="place_events_title">فعاليات قادمة في هذا المكان</string>
+    <string name="place_events_none">لا توجد فعاليات قادمة في هذا المكان</string>
+    <string name="place_visitor_media_title">من الزوار</string>
+    <string name="posts_empty">لا توجد منشورات بعد. كن أول من يشارك تجربته.</string>
+    <string name="rate_question">ما تقييمك لهذا المكان؟</string>
+    <string name="rate_text_hint">شاركنا تفاصيل تجربتك في هذا المكان</string>
+    <string name="rate_add_media">إضافة صور وفيديو</string>
+    <string name="rate_media_dialog_title">ماذا تريد أن تضيف؟</string>
+    <string name="rate_pick_stars">اختر عدد النجوم لتفعيل الإرسال</string>
+    <string name="rate_sent">تم إرسال تجربتك وستظهر للجميع بعد المراجعة</string>
+    <string name="rate_media_count">%1$d صورة · %2$d فيديو</string>
+    <string name="rate_my_title">تجربتك في هذا المكان</string>
+    <string name="rate_all_title">آراء الزوار</string>
+    <string name="tag_good_service">خدمة جيدة</string>
+    <string name="tag_crowded">مزدحم</string>
+    <string name="tag_great_food">طعام رائع</string>
+    <string name="tag_clean">نظيف</string>
+    <string name="tag_good_value">سعر مناسب</string>
+    <string name="tag_quiet">هادئ</string>
 </resources>

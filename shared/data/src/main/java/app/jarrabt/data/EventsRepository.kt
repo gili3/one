@@ -21,6 +21,16 @@ class EventsRepository(private val db: FirebaseFirestore) {
             .limit(limit)
             .get().await().documents.mapNotNull { it.toEvent() }
 
+    /** Published events at one place starting at or after [nowMillis], soonest first (index: placeId + status + startsAt). */
+    suspend fun forPlace(placeId: String, nowMillis: Long = System.currentTimeMillis(), limit: Long = 20): List<Event> =
+        db.collection("events")
+            .whereEqualTo("placeId", placeId)
+            .whereEqualTo("status", EVENT_PUBLISHED)
+            .whereGreaterThanOrEqualTo("startsAt", Timestamp(Date(nowMillis)))
+            .orderBy("startsAt", Query.Direction.ASCENDING)
+            .limit(limit)
+            .get().await().documents.mapNotNull { it.toEvent() }
+
     /** null when the event does not exist or is not visible to this user (draft, cancelled, deleted). */
     suspend fun event(id: String): Event? = try {
         db.collection("events").document(id).get().await().toEvent()

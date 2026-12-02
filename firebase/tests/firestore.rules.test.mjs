@@ -1,4 +1,5 @@
 import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
@@ -50,12 +51,39 @@ test('staff stores official logo/cover URLs; non-string values are rejected', as
   await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/img'), { ...base, logoUrl: 'https://x/l.jpg', coverUrl: 'https://x/c.jpg' }));
   await assertFails(setDoc(doc(staff(['places.write']), 'places/img2'), { ...base, logoUrl: 123 }));
 });
+test('place tags: staff may set up to 5; more, non-list and forged saveCount are rejected', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/t1'), { ...base, tags: ['عائلي', 'هادئ'] }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/t2'), { ...base, tags: ['1', '2', '3', '4', '5', '6'] }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/t3'), { ...base, tags: 'عائلي' }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/t4'), { ...base, saveCount: 99 }));
+});
+test('place saveCount is function-only: staff and users cannot change it on update', async () => {
+  const meta = { updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertSucceeds(updateDoc(doc(staff(['places.write']), 'places/p1'), { tags: ['مقهى'], ...meta }));
+  await assertFails(updateDoc(doc(staff(['places.write']), 'places/p1'), { saveCount: 5, ...meta }));
+  await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { tags: ['x'], ...meta }));
+});
 test('staff without permission cannot write places', async () => {
   const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
   await assertFails(setDoc(doc(staff(['reports.manage']), 'places/x'), base));
 });
 test('user creates own experience with correct id', async () => {
   await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp()));
+});
+test('experience quick tags: known keys up to 4 are accepted; unknown, duplicates-over-cap and non-lists are rejected', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['good_service', 'clean'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['bogus'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['good_service', 'crowded', 'great_food', 'clean', 'quiet'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: 'clean' })));
+});
+test('experience quick tags can be edited by the owner (back to pending) but not by others', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+  });
+  const patch = { tags: ['quiet'], status: 'pending', updatedAt: serverTimestamp() };
+  await assertSucceeds(updateDoc(doc(as('u1'), 'experiences/p1_u1'), patch));
+  await assertFails(updateDoc(doc(as('u2'), 'experiences/p1_u1'), patch));
 });
 test('experience: wrong id, forged status, bad rating, unverified email are rejected', async () => {
   await assertFails(setDoc(doc(as('u1'), 'experiences/p1_zzz'), exp()));
@@ -270,6 +298,13 @@ test('events: a user query must be limited to published; the home query shape is
   await assertSucceeds(getDocs(home));
   await assertFails(getDocs(collection(as('u1'), 'events')));
   await assertSucceeds(getDocs(collection(staff(['events.write']), 'events')));
+});
+test('events: the place-page query (placeId + published + upcoming) is allowed and returns only published events of that place', async () => {
+  await seedEvent('pub'); await seedEvent('dr', { status: 'draft' }); await seedEvent('other', { placeId: 'p9' });
+  const q = query(collection(as('u1'), 'events'), where('placeId', '==', 'p1'), where('status', '==', 'published'), where('startsAt', '>=', Timestamp.now()));
+  const snap = await assertSucceeds(getDocs(q));
+  assert.deepEqual(snap.docs.map((d) => d.id), ['pub']);
+  await assertFails(getDocs(query(collection(as('u1'), 'events'), where('placeId', '==', 'p1'))));
 });
 test('events: regular users and other staff cannot write', async () => {
   await assertFails(setDoc(doc(as('u1'), 'events/x'), EV({ lastModifiedBy: 'u1' })));
