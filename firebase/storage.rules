@@ -1,0 +1,34 @@
+rules_version = '2';
+
+// Jarrabt — Storage rules (v1). Fixed limits here; Firestore app_settings limits are enforced client-side/in functions.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function isStaff() { return signedIn() && request.auth.token.get('admin', false) == true; }
+    function hasPerm(p) {
+      return isStaff() && (request.auth.token.get('superAdmin', false) == true
+        || (request.auth.token.get('perms', []) is list && p in request.auth.token.get('perms', [])));
+    }
+    function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp)'); }
+
+    match /avatars/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow write: if verified() && request.auth.uid == uid && isImage() && request.resource.size < 2 * 1024 * 1024;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /experiences/{uid}/{expId}/{fileName} {
+      allow read: if signedIn();
+      allow write: if verified() && request.auth.uid == uid && isImage() && request.resource.size < 5 * 1024 * 1024;
+      allow delete: if signedIn() && (request.auth.uid == uid || hasPerm('experiences.moderate'));
+    }
+
+    match /places/{placeId}/{fileName} {
+      allow read: if signedIn();
+      allow write: if hasPerm('places.write') && isImage() && request.resource.size < 8 * 1024 * 1024;
+      allow delete: if hasPerm('places.write');
+    }
+  }
+}

@@ -1,0 +1,63 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [user-app, admin-app]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Inject Firebase dev config (optional)
+        env:
+          USER_JSON: ${{ secrets.USER_GOOGLE_SERVICES_DEV }}
+          ADMIN_JSON: ${{ secrets.ADMIN_GOOGLE_SERVICES_DEV }}
+        run: |
+          if [ "${{ matrix.app }}" = "user-app" ]; then DATA="$USER_JSON"; else DATA="$ADMIN_JSON"; fi
+          if [ -n "$DATA" ]; then
+            echo "$DATA" | base64 -d > ${{ matrix.app }}/google-services.json
+            echo "google-services.json injected"
+          else
+            echo "No Firebase config secret; building without Firebase plugins"
+          fi
+
+      - name: Unit tests
+        run: gradle :shared:core:testDebugUnitTest :${{ matrix.app }}:testDebugUnitTest --stacktrace
+
+      - name: Build debug APK
+        run: gradle :${{ matrix.app }}:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-debug-apk
+          path: ${{ matrix.app }}/build/outputs/apk/debug/*.apk
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-reports
+          path: |
+            **/build/reports/
+            **/build/test-results/

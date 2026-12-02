@@ -1,0 +1,86 @@
+import { AggregateField } from 'firebase-admin/firestore';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { db, writeAudit, REGION } from './common';
+
+/** Recompute place aggregates from approved experiences (idempotent, safe for at-least-once delivery). */
+async function recomputePlace(placeId: string): Promise<void> {
+  const placeRef = db.collection('places').doc(placeId);
+  if (!(await placeRef.get()).exists) return;
+  const base = db.collection('experiences').where('placeId', '==', placeId).where('status', '==', 'approved');
+  const main = await base.aggregate({ n: AggregateField.count(), avg: AggregateField.average('rating') }).get();
+  const dist: Record<string, number> = {};
+  await Promise.all([1, 2, 3, 4, 5].map(async (star) => {
+    const s = await base.where('rating', '==', star).count().get();
+    dist[String(star)] = s.data().count;
+  }));
+  const avg = main.data().avg ?? 0;
+  await placeRef.update({
+    ratingAvg: Math.round(avg * 100) / 100,
+    ratingCount: main.data().n,
+    ratingDist: dist,
+  });
+}
+
+export const onExperienceWritten = onDocumentWritten({ document: 'experiences/{id}', region: REGION }, async (event) => {
+  const before = event.data?.before.data();
+  const after = event.data?.after.data();
+  const ids = new Set<string>();
+  if (before?.placeId) ids.add(before.placeId as string);
+  if (after?.placeId) ids.add(after.placeId as string);
+  const changed =
+    !before || !after ||
+    before.status !== after.status || before.rating !== after.rating || before.placeId !== after.placeId;
+  if (!changed) return;
+  await Promise.all([...ids].map(recomputePlace));
+});
+
+export const onCommentWritten = onDocumentWritten({ document: 'comments/{id}', region: REGION }, async (event) => {
+  const ids = new Set<string>();
+  const b = event.data?.before.data(); const a = event.data?.after.data();
+  if (b?.experienceId) ids.add(b.experienceId as string);
+  if (a?.experienceId) ids.add(a.experienceId as string);
+  for (const id of ids) {
+    const ref = db.collection('experiences').doc(id);
+    if (!(await ref.get()).exists) continue;
+    const n = await db.collection('comments').where('experienceId', '==', id).where('status', '==', 'visible').count().get();
+    await ref.update({ commentCount: n.data().count });
+  }
+});
+
+export const onLikeWritten = onDocumentWritten({ document: 'likes/{id}', region: REGION }, async (event) => {
+  const ids = new Set<string>();
+  const b = event.data?.before.data(); const a = event.data?.after.data();
+  if (b?.experienceId) ids.add(b.experienceId as string);
+  if (a?.experienceId) ids.add(a.experienceId as string);
+  for (const id of ids) {
+    const ref = db.collection('experiences').doc(id);
+    if (!(await ref.get()).exists) continue;
+    const n = await db.collection('likes').where('experienceId', '==', id).count().get();
+    await ref.update({ likeCount: n.data().count });
+  }
+});
+
+// ---- audit trail for admin-managed collections (actor comes from the rules-enforced lastModifiedBy) ----
+const AGGREGATE_FIELDS = ['ratingAvg', 'ratingCount', 'ratingDist', 'updatedAt'];
+function strip(d: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!d) return undefined;
+  const o = { ...d }; AGGREGATE_FIELDS.forEach((k) => delete o[k]); return o;
+}
+function auditTrigger(collection: string) {
+  return onDocumentWritten({ document: `${collection}/{id}`, region: REGION }, async (event) => {
+    const before = event.data?.before.data(); const after = event.data?.after.data();
+    const action = !before ? 'create' : !after ? 'delete' : 'update';
+    if (action === 'update' && JSON.stringify(strip(before)) === JSON.stringify(strip(after))) return; // function-written aggregates
+    await writeAudit({
+      actorId: (after?.lastModifiedBy ?? before?.lastModifiedBy ?? 'unknown') as string,
+      action, collection, docId: event.params.id,
+      before: strip(before), after: strip(after),
+    });
+  });
+}
+export const auditPlaces = auditTrigger('places');
+export const auditCategories = auditTrigger('categories');
+export const auditCities = auditTrigger('cities');
+export const auditAreas = auditTrigger('areas');
+export const auditSettings = auditTrigger('app_settings');
+

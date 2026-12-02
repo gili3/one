@@ -1,0 +1,102 @@
+import { test, before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+
+let env;
+const PLACE = { name: 'مقهى النيل', categoryId: 'cafe', cityId: 'khartoum', lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
+  photos: [], status: 'active', ratingAvg: 0, ratingCount: 0, ratingDist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-jarrabt', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+});
+after(async () => { await env.cleanup(); });
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'places/p1'), PLACE);
+    await setDoc(doc(db, 'places/p2'), { ...PLACE, status: 'archived' });
+    await setDoc(doc(db, 'users/u1'), { displayName: 'سارة', status: 'active' });
+    await setDoc(doc(db, 'users/u2'), { displayName: 'أحمد', status: 'active' });
+    await setDoc(doc(db, 'experiences/p1_u2'), { userId: 'u2', placeId: 'p1', status: 'pending', rating: 4 });
+    await setDoc(doc(db, 'experiences/p1_u3'), { userId: 'u3', placeId: 'p1', status: 'approved', rating: 4 });
+  });
+});
+
+const as = (uid, claims = {}) => env.authenticatedContext(uid, { email_verified: true, ...claims }).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+const staff = (perms) => as('staff1', { admin: true, perms });
+const exp = (over = {}) => ({
+  userId: 'u1', userName: 'سارة', placeId: 'p1', placeName: PLACE.name, lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
+  text: 'تجربة رائعة', photos: [], rating: 5, visitDate: Timestamp.now(), status: 'pending',
+  likeCount: 0, commentCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
+
+test('anonymous cannot read places', async () => { await assertFails(getDoc(doc(anon(), 'places/p1'))); });
+test('signed-in reads active place, not archived', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'places/p1')));
+  await assertFails(getDoc(doc(as('u1'), 'places/p2')));
+});
+test('regular user cannot write places', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'places/new'), { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
+});
+test('staff with places.write creates a place; cannot forge ratings', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/ok'), base));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/bad'), { ...base, ratingAvg: 5, ratingCount: 10 }));
+});
+test('staff without permission cannot write places', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertFails(setDoc(doc(staff(['reports.manage']), 'places/x'), base));
+});
+test('user creates own experience with correct id', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp()));
+});
+test('experience: wrong id, forged status, bad rating, unverified email are rejected', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_zzz'), exp()));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ status: 'approved' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ rating: 6 })));
+  await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'experiences/p1_u1'), exp()));
+});
+test('experience on an archived place is rejected', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p2_u1'), exp({ placeId: 'p2' })));
+});
+test('pending experiences are private to owner/moderators; approved are visible', async () => {
+  await assertFails(getDoc(doc(as('u1'), 'experiences/p1_u2')));
+  await assertSucceeds(getDoc(doc(as('u2'), 'experiences/p1_u2')));
+  await assertSucceeds(getDoc(doc(staff(['experiences.moderate']), 'experiences/p1_u2')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'experiences/p1_u3')));
+});
+test('owner can look up own non-existent review by id', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'experiences/p1_u1')));
+});
+test('owner edit must return to pending and cannot touch counters', async () => {
+  const db = as('u2');
+  await assertSucceeds(updateDoc(doc(db, 'experiences/p1_u2'), { text: 'محدّث', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, 'experiences/p1_u2'), { likeCount: 99, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, 'experiences/p1_u2'), { status: 'approved', updatedAt: serverTimestamp() }));
+});
+test('likes: only own id', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'likes/p1_u3_u1'), { experienceId: 'p1_u3', userId: 'u1', createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('u1'), 'likes/p1_u3_u2'), { experienceId: 'p1_u3', userId: 'u2', createdAt: serverTimestamp() }));
+});
+test('reports: create ok, normal users cannot list/read others', async () => {
+  const r = { reporterId: 'u1', targetType: 'experience', targetId: 'p1_u3', reason: 'spam', status: 'new', createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(as('u1'), 'reports/r1'), r));
+  await assertFails(getDoc(doc(as('u2'), 'reports/r1')));
+  await assertSucceeds(getDoc(doc(staff(['reports.manage']), 'reports/r1')));
+});
+test('no self-promotion: users cannot write admin_users, roles, or status', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'admin_users/u1'), { role: 'admin' }));
+  await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { role: 'admin' }));
+  await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { status: 'banned' }));
+  await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1'), { bio: 'مرحباً' }));
+});
+test('audit_logs: not writable, readable only with audit.read', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'audit_logs/a'), { x: 1 }));
+  await assertFails(setDoc(doc(staff(['audit.read']), 'audit_logs/a'), { x: 1 }));
+});
+test('blocking: users manage only their own block list', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'users/u1/blocked/u2'), { userId: 'u2', createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('u2'), 'users/u1/blocked/u3'), { userId: 'u3', createdAt: serverTimestamp() }));
+});

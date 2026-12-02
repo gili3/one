@@ -1,0 +1,35 @@
+name: Set Super Admin (one-time bootstrap)
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Target environment
+        type: choice
+        options: [dev, prod]
+        required: true
+      email:
+        description: Email of an account that has already signed in once
+        required: true
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.env }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Install admin SDK
+        working-directory: firebase/functions
+        run: npm install firebase-admin
+      - name: Grant Super Admin
+        working-directory: firebase/functions
+        env:
+          SA_JSON: ${{ inputs.env == 'prod' && secrets.FIREBASE_SA_PROD || secrets.FIREBASE_SA_DEV }}
+          PROJECT_ID: ${{ inputs.env == 'prod' && secrets.FIREBASE_PROJECT_PROD || secrets.FIREBASE_PROJECT_DEV }}
+          EMAIL: ${{ inputs.email }}
+        run: |
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          node scripts/set-super-admin.mjs

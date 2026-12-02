@@ -1,0 +1,225 @@
+rules_version = '2';
+
+// Jarrabt — Firestore rules (v1).
+// Principles: default deny; clients never write roles, aggregates, counters, review status (except pending), or audit logs.
+// Rules are NOT filters: client queries must include the same constraints (e.g. status == 'approved').
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isStaff() { return signedIn() && request.auth.token.get('admin', false) == true; }
+    function isSuper() { return isStaff() && request.auth.token.get('superAdmin', false) == true; }
+    function hasPerm(p) {
+      return isSuper() || (isStaff() && request.auth.token.get('perms', []) is list && p in request.auth.token.get('perms', []));
+    }
+    function placeDoc(id) { return get(/databases/$(database)/documents/places/$(id)).data; }
+    function userDoc(uid) { return get(/databases/$(database)/documents/users/$(uid)).data; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'photoUrl', 'bio', 'cityId', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'status', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 50
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid)
+        && changedKeys().hasOnly(['displayName', 'photoUrl', 'bio', 'cityId'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 50
+        && (!('bio' in request.resource.data) || request.resource.data.bio.size() <= 300);
+      allow delete: if false; // deleteMyAccount function
+
+      match /savedPlaces/{placeId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && verified()
+          && request.resource.data.keys().hasOnly(['placeId', 'createdAt'])
+          && request.resource.data.placeId == placeId
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isOwner(uid);
+      }
+
+      // Users blocking other users (Google Play UGC requirement).
+      match /blocked/{otherUid} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && otherUid != uid
+          && request.resource.data.keys().hasOnly(['userId', 'createdAt'])
+          && request.resource.data.userId == otherUid
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ---------- staff ----------
+    match /admin_users/{uid} {
+      allow read: if isOwner(uid) || hasPerm('admins.manage');
+      allow write: if false; // setAdminRole function / bootstrap script
+    }
+
+    // ---------- taxonomy ----------
+    function validTaxonomy() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && d.active is bool
+        && d.lastModifiedBy == request.auth.uid;
+    }
+    match /categories/{id} {
+      allow read: if signedIn();
+      allow create, update: if hasPerm('taxonomy.write') && validTaxonomy();
+      allow delete: if hasPerm('taxonomy.write');
+    }
+    match /cities/{id} {
+      allow read: if signedIn();
+      allow create, update: if hasPerm('taxonomy.write') && validTaxonomy();
+      allow delete: if hasPerm('taxonomy.write');
+    }
+    match /areas/{id} {
+      allow read: if signedIn();
+      allow create, update: if hasPerm('taxonomy.write') && validTaxonomy();
+      allow delete: if hasPerm('taxonomy.write');
+    }
+
+    // ---------- places ----------
+    function validPlaceBody(d) {
+      return d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && d.categoryId is string && d.cityId is string
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180
+        && d.geohash is string && d.geohash.size() >= 5 && d.geohash.size() <= 12
+        && d.photos is list && d.photos.size() <= 10
+        && d.status in ['active', 'archived', 'draft']
+        && d.lastModifiedBy == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+    match /places/{placeId} {
+      allow get: if signedIn() && (resource.data.status == 'active' || hasPerm('places.write'));
+      allow list: if signedIn() && (resource.data.status == 'active' || hasPerm('places.write'));
+      allow create: if hasPerm('places.write')
+        && request.resource.data.keys().hasAll(['name', 'categoryId', 'cityId', 'lat', 'lng', 'geohash', 'photos', 'status',
+                                               'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+        && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
+                                                'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+        && request.resource.data.ratingAvg == 0 && request.resource.data.ratingCount == 0
+        && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
+        && request.resource.data.createdAt == request.time
+        && validPlaceBody(request.resource.data);
+      allow update: if hasPerm('places.write')
+        && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
+                                                'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+        && request.resource.data.ratingAvg == resource.data.ratingAvg
+        && request.resource.data.ratingCount == resource.data.ratingCount
+        && request.resource.data.ratingDist == resource.data.ratingDist
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validPlaceBody(request.resource.data);
+      allow delete: if hasPerm('places.delete');
+    }
+
+    // ---------- experiences (rating lives inside; one per user per place: id = placeId_uid) ----------
+    function validExpBody(d) {
+      return d.text is string && d.text.size() <= 2000
+        && d.photos is list && d.photos.size() <= 6
+        && d.rating is int && d.rating >= 1 && d.rating <= 5
+        && d.visitDate is timestamp && d.visitDate <= request.time;
+    }
+    function validExpCreate(expId) {
+      let d = request.resource.data;
+      let p = placeDoc(d.placeId);
+      return d.keys().hasOnly(['userId', 'userName', 'placeId', 'placeName', 'areaId', 'lat', 'lng', 'geohash', 'text', 'photos',
+                               'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['userId', 'userName', 'placeId', 'placeName', 'lat', 'lng', 'geohash', 'text', 'photos',
+                            'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && d.userId == request.auth.uid
+        && expId == d.placeId + '_' + request.auth.uid
+        && p.status == 'active'
+        && d.placeName == p.name && d.lat == p.lat && d.lng == p.lng && d.geohash == p.geohash
+        && d.userName == userDoc(request.auth.uid).displayName
+        && validExpBody(d)
+        && d.status == 'pending' && d.likeCount == 0 && d.commentCount == 0
+        && d.createdAt == request.time && d.updatedAt == request.time;
+    }
+    match /experiences/{expId} {
+      // `get` of own (possibly non-existent) review by id must not error on missing resource: id check comes first.
+      allow get: if signedIn() && (expId.matches('.+_' + request.auth.uid)
+        || resource.data.status == 'approved' || hasPerm('experiences.moderate'));
+      allow list: if signedIn() && (resource.data.status == 'approved'
+        || resource.data.userId == request.auth.uid || hasPerm('experiences.moderate'));
+      allow create: if verified() && validExpCreate(expId);
+      // Any edit by the owner sends the review back to moderation.
+      allow update: if verified() && resource.data.userId == request.auth.uid
+        && changedKeys().hasOnly(['text', 'photos', 'rating', 'visitDate', 'status', 'updatedAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.updatedAt == request.time
+        && validExpBody(request.resource.data);
+      allow delete: if isOwner(resource.data.userId);
+    }
+
+    // ---------- comments ----------
+    match /comments/{commentId} {
+      allow read: if signedIn() && (resource.data.status == 'visible'
+        || resource.data.userId == request.auth.uid || hasPerm('comments.moderate'));
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['experienceId', 'userId', 'userName', 'text', 'parentId', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['experienceId', 'userId', 'userName', 'text', 'status', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userName == userDoc(request.auth.uid).displayName
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500
+        && request.resource.data.status == 'visible'
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/experiences/$(request.resource.data.experienceId)).data.status == 'approved';
+      allow update: if (verified() && resource.data.userId == request.auth.uid
+          && changedKeys().hasOnly(['text'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500)
+        || (hasPerm('comments.moderate') && changedKeys().hasOnly(['status']) && request.resource.data.status in ['visible', 'hidden']);
+      allow delete: if isOwner(resource.data.userId) || hasPerm('comments.moderate');
+    }
+
+    // ---------- likes (id = experienceId_uid) ----------
+    match /likes/{likeId} {
+      allow read: if signedIn() && likeId.matches('.+_' + request.auth.uid);
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['experienceId', 'userId', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && likeId == request.resource.data.experienceId + '_' + request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && likeId.matches('.+_' + request.auth.uid);
+    }
+
+    // ---------- reports ----------
+    match /reports/{reportId} {
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetType in ['place', 'experience', 'comment', 'user', 'event']
+        && request.resource.data.targetId is string
+        && request.resource.data.reason in ['incorrect_place', 'fake_event', 'abusive', 'bad_image', 'misleading_rating', 'spam', 'wrong_info']
+        && (!('details' in request.resource.data) || request.resource.data.details.size() <= 500)
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow read: if hasPerm('reports.manage') || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow update, delete: if false; // resolveReport function
+    }
+
+    // ---------- settings & audit ----------
+    match /app_settings/{docId} {
+      allow read: if signedIn();
+      allow write: if hasPerm('settings.write') && request.resource.data.lastModifiedBy == request.auth.uid;
+    }
+    match /audit_logs/{logId} {
+      allow read: if hasPerm('audit.read');
+      allow write: if false;
+    }
+
+    // notifications, events, event_interests, saved_events: v2 — default deny until implemented.
+  }
+}
