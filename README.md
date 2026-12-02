@@ -9,3 +9,7 @@
 - الخطوات: عدّل Application IDs ← أضف الأسرار (`docs/SECRETS.md`) ← Push ← راقب Actions.
 - المرجع: `docs/MASTER_PROMPT.md` — الحالة: `docs/PROJECT_CONTEXT.md`.
 - Backend: `firebase/` (rules + indexes + Functions + اختبارات). التوقيع: `docs/SIGNING.md`.
+
+## التصميم والهوية
+- design/ : شاشات التصميم
+- brand/ : ألوان الهوية Arctic Teal وصورة المرجع

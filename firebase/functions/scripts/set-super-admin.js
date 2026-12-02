@@ -7,7 +7,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const PERMS = [
   'places.write', 'places.delete', 'taxonomy.write',
   'experiences.moderate', 'comments.moderate', 'reports.manage',
-  'users.ban', 'settings.write', 'audit.read', 'admins.manage',
+  'users.ban', 'settings.write', 'audit.read', 'admins.manage', 'events.write',
 ];
 
 (async () => {

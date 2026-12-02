@@ -9,14 +9,14 @@ export const db = getFirestore();
 export const ALL_PERMS = [
   'places.write', 'places.delete', 'taxonomy.write',
   'experiences.moderate', 'comments.moderate', 'reports.manage',
-  'users.ban', 'settings.write', 'audit.read', 'admins.manage',
+  'users.ban', 'settings.write', 'audit.read', 'admins.manage', 'events.write',
 ] as const;
 
 export const ROLE_PRESETS: Record<string, string[]> = {
-  admin: ['places.write', 'taxonomy.write', 'experiences.moderate', 'comments.moderate', 'reports.manage', 'users.ban', 'audit.read'],
+  admin: ['places.write', 'taxonomy.write', 'experiences.moderate', 'comments.moderate', 'reports.manage', 'users.ban', 'audit.read', 'events.write'],
   moderator: ['experiences.moderate', 'comments.moderate', 'reports.manage'],
   place_manager: ['places.write', 'taxonomy.write'],
-  event_manager: [], // events arrive in v2
+  event_manager: ['events.write'],
 };
 
 export function requireAuth(req: CallableRequest): string {

@@ -34,5 +34,10 @@ service firebase.storage {
       allow write: if hasPerm('places.write') && isImage() && request.resource.size < 8 * 1024 * 1024;
       allow delete: if hasPerm('places.write');
     }
+    match /events/{eventId}/{fileName} {
+      allow read: if signedIn();
+      allow write: if hasPerm('events.write') && isImage() && request.resource.size < 8 * 1024 * 1024;
+      allow delete: if hasPerm('events.write');
+    }
   }
 }

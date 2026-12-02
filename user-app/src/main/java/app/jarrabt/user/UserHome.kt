@@ -6,11 +6,13 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
@@ -43,6 +45,7 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
     var savedOpen by rememberSaveable { mutableStateOf(false) }
     var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = blockedOpen) { blockedOpen = false }
     if (blockedOpen) {
         BlockedUsersScreen(session = session, onBack = { blockedOpen = false })
@@ -53,6 +56,8 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     BackHandler(enabled = ratingsFor != null && commentsFor == null) { ratingsFor = null }
     BackHandler(enabled = writeFor != null && commentsFor == null && ratingsFor == null) { writeFor = null }
     BackHandler(enabled = openPlace != null && writeFor == null && commentsFor == null && ratingsFor == null) { openPlace = null }
+    // An event detail closes after the place it may have opened (place screens take precedence below).
+    BackHandler(enabled = openEvent != null && openPlace == null && writeFor == null && commentsFor == null && ratingsFor == null) { openEvent = null }
     // Saved list sits above the place detail it opens, so it closes last-in-first-out with it.
     BackHandler(enabled = savedOpen && openPlace == null) { savedOpen = false }
 
@@ -78,6 +83,11 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
         PlaceDetailScreen(placeId = openId, session = session, onBack = { openPlace = null }, onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it }, onOpenRatings = { ratingsFor = openId })
         return
     }
+    val eventId = openEvent
+    if (eventId != null) {
+        EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it })
+        return
+    }
     if (savedOpen) {
         SavedPlacesScreen(session = session, onBack = { savedOpen = false }, onOpen = { openPlace = it })
         return
@@ -88,28 +98,33 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(if (tab == 0) Icons.Filled.Explore else Icons.Outlined.Explore, contentDescription = null) }, label = { Text(stringResource(R.string.tab_discover)) },
+                    icon = { Icon(if (tab == 0) Icons.Filled.Home else Icons.Outlined.Home, contentDescription = null) }, label = { Text(stringResource(R.string.tab_home)) },
                 )
                 NavigationBarItem(
                     selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(if (tab == 1) Icons.Filled.RateReview else Icons.Outlined.RateReview, contentDescription = null) }, label = { Text(stringResource(R.string.tab_feed)) },
+                    icon = { Icon(if (tab == 1) Icons.Filled.Search else Icons.Outlined.Search, contentDescription = null) }, label = { Text(stringResource(R.string.tab_discover)) },
                 )
                 NavigationBarItem(
                     selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(if (tab == 2) Icons.Filled.Map else Icons.Outlined.Map, contentDescription = null) }, label = { Text(stringResource(R.string.tab_map)) },
+                    icon = { Icon(if (tab == 2) Icons.Filled.RateReview else Icons.Outlined.RateReview, contentDescription = null) }, label = { Text(stringResource(R.string.tab_feed)) },
                 )
                 NavigationBarItem(
                     selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(if (tab == 3) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text(stringResource(R.string.tab_account)) },
+                    icon = { Icon(if (tab == 3) Icons.Filled.Map else Icons.Outlined.Map, contentDescription = null) }, label = { Text(stringResource(R.string.tab_map)) },
+                )
+                NavigationBarItem(
+                    selected = tab == 4, onClick = { tab = 4 },
+                    icon = { Icon(if (tab == 4) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text(stringResource(R.string.tab_account)) },
                 )
             }
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> DiscoverScreen(onOpen = { openPlace = it })
-                1 -> FeedScreen(session = session, onOpenPlace = { openPlace = it }, onOpenComments = { commentsFor = it })
-                2 -> MapScreen(onOpen = { openPlace = it })
+                0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it })
+                1 -> DiscoverScreen(onOpen = { openPlace = it })
+                2 -> FeedScreen(session = session, onOpenPlace = { openPlace = it }, onOpenComments = { commentsFor = it })
+                3 -> MapScreen(onOpen = { openPlace = it })
                 else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     if (!session.isGuest) {
                         androidx.compose.material3.ListItem(

@@ -7,6 +7,9 @@ import kotlinx.coroutines.tasks.await
 /** Allowed by the rules for user-submitted reports. */
 val REPORT_REASONS = listOf("abusive", "spam", "misleading_rating", "bad_image", "incorrect_place", "wrong_info")
 
+/** Reasons offered when reporting an event (all allowed by the rules). */
+val EVENT_REPORT_REASONS = listOf("fake_event", "wrong_info", "spam", "abusive")
+
 /** Reports and user blocking (Google Play UGC requirements). Blocks live in `users/{uid}/blocked/{otherUid}`. */
 class SafetyRepository(private val db: FirebaseFirestore) {
     constructor() : this(FirebaseFirestore.getInstance())

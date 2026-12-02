@@ -7,12 +7,14 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
@@ -23,6 +25,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,14 +40,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.auth.AccountScreen
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
+import app.jarrabt.data.Event
 import app.jarrabt.data.Place
 
-private enum class Tab { MODERATION, REPORTS, PLACES, TAXONOMY, SYSTEM, ACCOUNT }
+private enum class Tab { MODERATION, REPORTS, PLACES, EVENTS, TAXONOMY, SYSTEM, ACCOUNT }
 
 private fun filledTabIcon(t: Tab): ImageVector = when (t) {
     Tab.MODERATION -> Icons.Filled.VerifiedUser
     Tab.REPORTS -> Icons.Filled.Flag
     Tab.PLACES -> Icons.Filled.LocationOn
+    Tab.EVENTS -> Icons.Filled.Event
     Tab.TAXONOMY -> Icons.Filled.Category
     Tab.SYSTEM -> Icons.Filled.Settings
     Tab.ACCOUNT -> Icons.Filled.Person
@@ -54,14 +59,19 @@ private fun outlinedTabIcon(t: Tab): ImageVector = when (t) {
     Tab.MODERATION -> Icons.Outlined.VerifiedUser
     Tab.REPORTS -> Icons.Outlined.Flag
     Tab.PLACES -> Icons.Outlined.LocationOn
+    Tab.EVENTS -> Icons.Outlined.Event
     Tab.TAXONOMY -> Icons.Outlined.Category
     Tab.SYSTEM -> Icons.Outlined.Settings
     Tab.ACCOUNT -> Icons.Outlined.Person
 }
 
 @Composable
-fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewModel = viewModel()) {
+fun AdminHome(
+    session: AuthState.SignedIn, authVm: AuthViewModel,
+    vm: AdminViewModel = viewModel(), eventsVm: EventsViewModel = viewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val eventsUi by eventsVm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     fun can(perm: String) = session.isSuperAdmin || perm in session.perms
@@ -69,6 +79,7 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
         if (can("experiences.moderate")) add(Tab.MODERATION)
         if (can("reports.manage")) add(Tab.REPORTS)
         if (can("places.write")) add(Tab.PLACES)
+        if (can("events.write")) add(Tab.EVENTS)
         if (can("taxonomy.write")) add(Tab.TAXONOMY)
         if (can("audit.read") || session.isSuperAdmin) add(Tab.SYSTEM)
         add(Tab.ACCOUNT)
@@ -80,12 +91,29 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = formOpen) { formOpen = false }
 
+    var eventFormOpen by rememberSaveable { mutableStateOf(false) }
+    var editingEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = eventFormOpen) { eventFormOpen = false; eventsVm.clearMessages() }
+    // Events are only loaded for roles that may manage them (other roles would just get permission errors).
+    LaunchedEffect(session.uid) { if (can("events.write")) eventsVm.reload() }
+
     if (formOpen) {
         val initial: Place? = editingId?.let { id -> ui.places.firstOrNull { it.id == id } }
         PlaceFormScreen(
             ui = ui, initial = initial,
             onSave = { draft, uris, logo, cover -> vm.savePlace(context, session.uid, draft, uris, logo, cover) { formOpen = false } },
             onClose = { formOpen = false; vm.clearMessages() },
+        )
+        return
+    }
+
+    if (eventFormOpen) {
+        val initialEvent: Event? = editingEventId?.let { id -> eventsUi.events.firstOrNull { it.id == id } }
+        EventFormScreen(
+            ui = eventsUi, initial = initialEvent,
+            onSave = { draft, cover -> eventsVm.save(context, session.uid, draft, cover) { eventFormOpen = false } },
+            onDelete = { event -> eventsVm.delete(event) { eventFormOpen = false } },
+            onClose = { eventFormOpen = false; eventsVm.clearMessages() },
         )
         return
     }
@@ -102,6 +130,7 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
                                 Tab.MODERATION -> R.string.tab_moderation
                                 Tab.REPORTS -> R.string.tab_reports
                                 Tab.PLACES -> R.string.tab_places
+                                Tab.EVENTS -> R.string.tab_events
                                 Tab.TAXONOMY -> R.string.tab_taxonomy
                                 Tab.SYSTEM -> R.string.tab_system
                                 Tab.ACCOUNT -> R.string.tab_account
@@ -120,6 +149,12 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
                     ui = ui,
                     onAdd = { editingId = null; formOpen = true },
                     onEdit = { editingId = it.id; formOpen = true },
+                )
+                Tab.EVENTS -> EventsTab(
+                    ui = eventsUi,
+                    onAdd = { editingEventId = null; eventsVm.clearMessages(); eventFormOpen = true },
+                    onEdit = { editingEventId = it.id; eventsVm.clearMessages(); eventFormOpen = true },
+                    onRetry = eventsVm::reload,
                 )
                 Tab.TAXONOMY -> TaxonomyTab(ui) { collection, id, name, active, order ->
                     vm.saveTaxon(collection, session.uid, id, name, active, order)

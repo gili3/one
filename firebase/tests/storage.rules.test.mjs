@@ -34,3 +34,9 @@ test("cannot upload a video into someone else's folder or into official place me
   await assertFails(uploadBytes(ref(st('u2'), 'experiences/u1/e1/v.mp4'), img, { contentType: 'video/mp4' }));
   await assertFails(uploadBytes(ref(st('u1'), 'places/p1/v.mp4'), img, { contentType: 'video/mp4' }));
 });
+test('event cover images need events.write; non-images are rejected', async () => {
+  await assertFails(uploadBytes(ref(st('u1'), 'events/e1/c.jpg'), img, jpeg));
+  await assertFails(uploadBytes(ref(st('s1', { admin: true, perms: ['places.write'] }), 'events/e1/c.jpg'), img, jpeg));
+  await assertSucceeds(uploadBytes(ref(st('s1', { admin: true, perms: ['events.write'] }), 'events/e1/c.jpg'), img, jpeg));
+  await assertFails(uploadBytes(ref(st('s1', { admin: true, perms: ['events.write'] }), 'events/e1/v.mp4'), img, { contentType: 'video/mp4' }));
+});

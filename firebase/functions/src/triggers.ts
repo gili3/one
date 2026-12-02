@@ -82,5 +82,6 @@ export const auditPlaces = auditTrigger('places');
 export const auditCategories = auditTrigger('categories');
 export const auditCities = auditTrigger('cities');
 export const auditAreas = auditTrigger('areas');
+export const auditEvents = auditTrigger('events');
 export const auditSettings = auditTrigger('app_settings');
 

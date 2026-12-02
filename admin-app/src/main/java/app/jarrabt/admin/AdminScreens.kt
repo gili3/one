@@ -257,7 +257,7 @@ fun PlaceFormScreen(
 }
 
 @Composable
-private fun OfficialImageRow(label: String, shown: String?, preset: CropPreset, onPick: () -> Unit, onRemove: () -> Unit) {
+internal fun OfficialImageRow(label: String, shown: String?, preset: CropPreset, onPick: () -> Unit, onRemove: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (shown != null) {
             // Preview in the same shape/ratio the visitors will see (round logo, 9:5 cover).

@@ -212,6 +212,38 @@ service cloud.firestore {
       allow update, delete: if false; // resolveReport function
     }
 
+    // ---------- events (staff-managed; regular users read published events only) ----------
+    // Only staff with `events.write` can create/edit/delete. Users cannot write events, interests or counters.
+    function validEventBody(d) {
+      return d.title is string && d.title.size() >= 2 && d.title.size() <= 120
+        && d.cityId is string && d.cityId.size() >= 1 && d.cityId.size() <= 100
+        && d.locationText is string && d.locationText.size() >= 1 && d.locationText.size() <= 200
+        && d.startsAt is timestamp
+        && (!('endsAt' in d) || (d.endsAt is timestamp && d.endsAt >= d.startsAt))
+        && (!('description' in d) || (d.description is string && d.description.size() <= 2000))
+        && (!('placeId' in d) || (d.placeId is string && d.placeId.size() <= 100))
+        && (!('placeName' in d) || (d.placeName is string && d.placeName.size() <= 120))
+        && (!('coverUrl' in d) || (d.coverUrl is string && d.coverUrl.size() <= 1000))
+        && d.status in ['published', 'draft', 'cancelled']
+        && d.lastModifiedBy == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+    match /events/{eventId} {
+      // Rules are not filters: user queries must include status == 'published'.
+      allow get, list: if signedIn() && (resource.data.status == 'published' || hasPerm('events.write'));
+      allow create: if hasPerm('events.write')
+        && request.resource.data.keys().hasAll(['title', 'cityId', 'locationText', 'startsAt', 'status', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+        && request.resource.data.keys().hasOnly(['title', 'description', 'cityId', 'placeId', 'placeName', 'locationText', 'startsAt', 'endsAt',
+                                                'coverUrl', 'status', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+        && request.resource.data.createdAt == request.time
+        && validEventBody(request.resource.data);
+      allow update: if hasPerm('events.write')
+        && changedKeys().hasOnly(['title', 'description', 'cityId', 'placeId', 'placeName', 'locationText', 'startsAt', 'endsAt',
+                                  'coverUrl', 'status', 'updatedAt', 'lastModifiedBy'])
+        && validEventBody(request.resource.data);
+      allow delete: if hasPerm('events.write');
+    }
+
     // ---------- settings & audit ----------
     match /app_settings/{docId} {
       allow read: if signedIn();
@@ -222,6 +254,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // notifications, events, event_interests, saved_events: v2 — default deny until implemented.
+    // notifications, event_interests, saved_events: v2 — default deny until implemented.
   }
 }

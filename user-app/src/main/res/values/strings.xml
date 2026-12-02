@@ -2,7 +2,8 @@
 <resources>
     <!-- Temporary name: change here only. -->
     <string name="app_name">Locway</string>
-    <string name="tab_discover">اكتشف</string>
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_discover">بحث</string>
     <string name="tab_feed">التجارب</string>
     <string name="tab_map">الخريطة</string>
     <string name="tab_account">حسابي</string>
@@ -115,4 +116,21 @@
     <string name="saved_title">أماكني المحفوظة</string>
     <string name="saved_empty">لم تحفظ أي مكان بعد</string>
     <string name="map_latest_experiences">آخر التجارب</string>
+    <string name="home_hello">مرحباً %1$s</string>
+    <string name="home_tagline">اكتشف .. استمتع .. شارك</string>
+    <string name="home_share_title">شاركنا تجربتك</string>
+    <string name="home_share_body">اختر مكاناً وأضف تقييمك وصورك</string>
+    <string name="home_share_btn">ابحث عن مكان</string>
+    <string name="home_top">الأعلى تقييماً</string>
+    <string name="home_nearby">قريب منك</string>
+    <string name="home_nearby_need">اسمح بالوصول إلى موقعك لنعرض لك الأماكن القريبة</string>
+    <string name="home_nearby_empty">لا توجد أماكن ضمن 10 كم منك</string>
+    <string name="home_dist_m">%1$d م</string>
+    <string name="home_dist_km">%1$s كم</string>
+    <string name="home_events">فعاليات قادمة</string>
+    <string name="home_events_empty">لا توجد فعاليات قادمة حالياً</string>
+    <string name="event_unavailable">الفعالية غير متاحة</string>
+    <string name="event_location">المكان: %1$s</string>
+    <string name="event_view_place">عرض المكان: %1$s</string>
+    <string name="reason_fake_event">فعالية وهمية</string>
 </resources>

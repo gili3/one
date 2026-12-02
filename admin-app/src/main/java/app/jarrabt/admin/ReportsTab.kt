@@ -36,6 +36,7 @@ private fun reasonText(r: String): String = stringResource(
         "misleading_rating" -> R.string.reason_misleading
         "bad_image" -> R.string.reason_bad_image
         "incorrect_place" -> R.string.reason_incorrect_place
+        "fake_event" -> R.string.reason_fake_event
         else -> R.string.reason_wrong_info
     },
 )

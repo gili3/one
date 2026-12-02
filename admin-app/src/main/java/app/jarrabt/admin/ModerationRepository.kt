@@ -55,6 +55,9 @@ class ModerationRepository(
             "place" -> db.collection("places").document(id).get().await().takeIf { it.exists() }?.let {
                 ReportTarget(it.getString("name").orEmpty(), null, null)
             }
+            "event" -> db.collection("events").document(id).get().await().takeIf { it.exists() }?.let {
+                ReportTarget(it.getString("title").orEmpty(), null, null)
+            }
             else -> null
         }
     }.getOrNull()

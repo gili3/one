@@ -247,3 +247,64 @@ test('users: any signed-in account can read one profile but cannot list all prof
   await assertFails(getDocs(collection(as('u1'), 'users')));
   await assertSucceeds(getDocs(collection(staff([]), 'users')));
 });
+
+// ---------------------------------------------------------------- events
+const EV = (over = {}) => ({
+  title: 'أمسية شعرية', description: 'وصف', cityId: 'khartoum', placeId: 'p1', placeName: PLACE.name, locationText: 'الخرطوم · المقرن',
+  startsAt: Timestamp.fromMillis(Date.now() + 86_400_000), status: 'published',
+  createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1', ...over });
+const seedEvent = async (id, over = {}) => env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), `events/${id}`), { ...EV(), createdAt: Timestamp.now(), updatedAt: Timestamp.now(), ...over });
+});
+
+test('events: anonymous cannot read; signed-in reads published but not draft/cancelled', async () => {
+  await seedEvent('pub'); await seedEvent('dr', { status: 'draft' }); await seedEvent('can', { status: 'cancelled' });
+  await assertFails(getDoc(doc(anon(), 'events/pub')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'events/pub')));
+  await assertFails(getDoc(doc(as('u1'), 'events/dr')));
+  await assertFails(getDoc(doc(as('u1'), 'events/can')));
+});
+test('events: a user query must be limited to published; the home query shape is allowed; staff may list everything', async () => {
+  await seedEvent('pub'); await seedEvent('dr', { status: 'draft' });
+  const home = query(collection(as('u1'), 'events'), where('cityId', '==', 'khartoum'), where('status', '==', 'published'), where('startsAt', '>=', Timestamp.now()));
+  await assertSucceeds(getDocs(home));
+  await assertFails(getDocs(collection(as('u1'), 'events')));
+  await assertSucceeds(getDocs(collection(staff(['events.write']), 'events')));
+});
+test('events: regular users and other staff cannot write', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'events/x'), EV({ lastModifiedBy: 'u1' })));
+  await assertFails(setDoc(doc(staff(['places.write']), 'events/x'), EV()));
+});
+test('events: staff with events.write creates; bad title/status/time order/extra fields/forged createdAt are rejected', async () => {
+  const db = staff(['events.write']);
+  await assertSucceeds(setDoc(doc(db, 'events/ok'), EV()));
+  const noPlace = EV({ endsAt: Timestamp.fromMillis(Date.now() + 90_000_000) }); delete noPlace.placeId; delete noPlace.placeName; // undefined values are rejected by the web SDK
+  await assertSucceeds(setDoc(doc(db, 'events/ok2'), noPlace));
+  await assertFails(setDoc(doc(db, 'events/b1'), EV({ title: 'x' })));
+  await assertFails(setDoc(doc(db, 'events/b2'), EV({ status: 'live' })));
+  await assertFails(setDoc(doc(db, 'events/b3'), EV({ endsAt: Timestamp.fromMillis(Date.now() - 86_400_000) })));
+  await assertFails(setDoc(doc(db, 'events/b4'), EV({ interestedCount: 5 })));
+  await assertFails(setDoc(doc(db, 'events/b5'), EV({ createdAt: Timestamp.fromMillis(1) })));
+  await assertFails(setDoc(doc(db, 'events/b6'), EV({ lastModifiedBy: 'someone-else' })));
+  await assertFails(setDoc(doc(db, 'events/b7'), EV({ locationText: '' })));
+  await assertFails(setDoc(doc(db, 'events/b8'), EV({ startsAt: 'tomorrow' })));
+});
+test('events: super admin writes without listing perms', async () => {
+  await assertSucceeds(setDoc(doc(as('boss', { admin: true, superAdmin: true }), 'events/s1'), EV({ lastModifiedBy: 'boss' })));
+});
+test('events: staff update touches only allowed fields; createdAt is immutable; delete needs events.write', async () => {
+  await seedEvent('e1');
+  const db = staff(['events.write']);
+  await assertSucceeds(updateDoc(doc(db, 'events/e1'), { title: 'عنوان جديد', status: 'cancelled', updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'events/e1'), { createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'events/e1'), { interestedCount: 1, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(as('u1'), 'events/e1'), { title: 'اختراق', updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
+  await assertFails(deleteDoc(doc(as('u1'), 'events/e1')));
+  await assertFails(deleteDoc(doc(staff(['places.write']), 'events/e1')));
+  await assertSucceeds(deleteDoc(doc(db, 'events/e1')));
+});
+test('events: a verified user can report an event (fake_event); the report cannot be forged by someone else', async () => {
+  const r = (over = {}) => ({ reporterId: 'u1', targetType: 'event', targetId: 'e1', reason: 'fake_event', status: 'new', createdAt: serverTimestamp(), ...over });
+  await assertSucceeds(setDoc(doc(as('u1'), 'reports/r1'), r()));
+  await assertFails(setDoc(doc(as('u1'), 'reports/r2'), r({ reporterId: 'u2' })));
+});

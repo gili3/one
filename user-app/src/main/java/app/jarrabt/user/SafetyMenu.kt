@@ -37,13 +37,20 @@ private fun reasonLabel(r: String): String = stringResource(
         "misleading_rating" -> R.string.reason_misleading
         "bad_image" -> R.string.reason_bad_image
         "incorrect_place" -> R.string.reason_incorrect_place
+        "fake_event" -> R.string.reason_fake_event
         else -> R.string.reason_wrong_info
     },
 )
 
-/** "⋯" menu on content written by someone else: report it, or block its author. Hidden for guests and for own content. */
+/**
+ * "⋯" menu on content written by someone else: report it, or block its author. Hidden for guests and for own content.
+ * Content with no user author (events) passes [canBlock] = false and its own [reasons].
+ */
 @Composable
-fun SafetyMenu(targetType: String, targetId: String, authorId: String, session: AuthState.SignedIn) {
+fun SafetyMenu(
+    targetType: String, targetId: String, authorId: String, session: AuthState.SignedIn,
+    reasons: List<String> = REPORT_REASONS, canBlock: Boolean = true,
+) {
     if (session.isGuest || authorId == session.uid) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -55,18 +62,18 @@ fun SafetyMenu(targetType: String, targetId: String, authorId: String, session: 
     TextButton(onClick = { menu = true }) { Text("⋯") }
     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
         DropdownMenuItem(text = { Text(stringResource(R.string.report_action)) }, onClick = { menu = false; reporting = true })
-        DropdownMenuItem(text = { Text(stringResource(R.string.block_action)) }, onClick = { menu = false; blocking = true })
+        if (canBlock) DropdownMenuItem(text = { Text(stringResource(R.string.block_action)) }, onClick = { menu = false; blocking = true })
     }
 
     if (reporting) {
-        var reason by remember { mutableStateOf(REPORT_REASONS.first()) }
+        var reason by remember { mutableStateOf(reasons.first()) }
         var details by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { reporting = false },
             title = { Text(stringResource(R.string.report_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    REPORT_REASONS.forEach { r ->
+                    reasons.forEach { r ->
                         Row(Modifier.fillMaxWidth().clickable { reason = r }, verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = reason == r, onClick = { reason = r })
                             Text(reasonLabel(r))
