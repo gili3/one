@@ -1,6 +1,7 @@
 {
   "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
   "storage": { "rules": "storage.rules" },
+  "hosting": { "public": "hosting/public", "cleanUrls": true, "ignore": ["**/.*"] },
   "functions": [
     {
       "source": "functions",

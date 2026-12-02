@@ -104,7 +104,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['name', 'categoryId', 'cityId', 'lat', 'lng', 'geohash', 'photos', 'status',
                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'nameLower', 'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == 0 && request.resource.data.ratingCount == 0
         && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
@@ -112,7 +112,7 @@ service cloud.firestore {
         && validPlaceBody(request.resource.data);
       allow update: if hasPerm('places.write')
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
+                                                'nameLower', 'geohash', 'photos', 'phone', 'workingHours', 'status', 'featured',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == resource.data.ratingAvg
         && request.resource.data.ratingCount == resource.data.ratingCount

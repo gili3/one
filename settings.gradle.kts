@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "jarrabt"
-include(":user-app", ":admin-app", ":shared:core")
+include(":user-app", ":admin-app", ":shared:core", ":shared:auth", ":shared:data")

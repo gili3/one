@@ -13,6 +13,9 @@ GitHub ← Settings ← Secrets and variables ← Actions. الملفات تُح
 | FIREBASE_SA | مفتاح Service Account (JSON، base64). الأدوار: Firebase Admin، Cloud Functions Admin، Service Account User، Artifact Registry Writer |
 | FIREBASE_PROJECT | معرّف مشروع Firebase |
 
+## Firebase Authentication — فعّل ثلاثة مزودين
+Google، Email/Password، **Anonymous** (للضيف).
+
 ## قبل أول بناء
 عدّل `userAppId` و`adminAppId` في `gradle.properties` (يفشل البناء عمداً إن بقيا `CHANGE_ME`).
 
@@ -28,3 +31,9 @@ Firebase tests ← Deploy Firebase ← سجّل دخولاً بحسابك من �
 
 ## ملاحظة
 مشروع واحد يعني أن بيانات التجربة والإنتاج مشتركة. قبل الإطلاق العام يُنصح بمشروع إنتاج منفصل (يكفي تغيير الأسرار الأربعة: الملفين و FIREBASE_SA و FIREBASE_PROJECT).
+
+## مفتاح Google Maps (Phase 3)
+- Secret جديد: `MAPS_API_KEY` (يُحقن في Manifest عبر `manifestPlaceholders`؛ إن غاب يُبنى التطبيق وتظهر الخريطة رمادية).
+- Google Cloud Console ← APIs & Services ← فعّل **Maps SDK for Android** ← Credentials ← Create API key.
+- قيّد المفتاح: Android apps ← package `userAppId` + بصمة SHA-1 أعلاه. وقيّد الـ API على Maps SDK for Android فقط.
+- التكلفة: Maps SDK for Android (تحميل الخرائط الديناميكية) مجاني بلا حد حالياً، لكن راجع تسعير Google قبل الإطلاق.

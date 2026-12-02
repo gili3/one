@@ -1,4 +1,4 @@
-import { getAuth } from 'firebase-admin/auth';
+import { getAuth, UserRecord } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { ALL_PERMS, ROLE_PRESETS, db, isSuper, REGION, requirePerm, str, writeAudit } from './common';
@@ -24,6 +24,27 @@ export const setAdminRole = onCall(opts, async (req) => {
   await db.doc(`admin_users/${uid}`).set({ role, perms, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor }, { merge: true });
   await writeAudit({ actorId: actor, action: 'set_admin_role', collection: 'admin_users', docId: uid, after: { role, perms } });
   return { ok: true };
+});
+
+/** Super Admin only: find an account by e-mail so a role can be granted to it from the app (uid is what setAdminRole needs). */
+export const lookupUserByEmail = onCall(opts, async (req) => {
+  if (!isSuper(req)) throw new HttpsError('permission-denied', 'Super Admin only.');
+  const email = str(req.data?.email, 'email', 200).trim().toLowerCase();
+  let user: UserRecord;
+  try {
+    user = await getAuth().getUserByEmail(email);
+  } catch {
+    throw new HttpsError('not-found', 'No account with this e-mail.');
+  }
+  const profile = await db.doc(`users/${user.uid}`).get();
+  return {
+    uid: user.uid,
+    email: user.email ?? email,
+    displayName: (profile.get('displayName') as string | undefined) ?? '',
+    admin: user.customClaims?.admin === true,
+    superAdmin: user.customClaims?.superAdmin === true,
+    role: (user.customClaims?.role as string | undefined) ?? null,
+  };
 });
 
 export const removeAdminRole = onCall(opts, async (req) => {

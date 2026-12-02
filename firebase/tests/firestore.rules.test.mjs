@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
 const PLACE = { name: 'مقهى النيل', categoryId: 'cafe', cityId: 'khartoum', lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
@@ -99,4 +99,125 @@ test('audit_logs: not writable, readable only with audit.read', async () => {
 test('blocking: users manage only their own block list', async () => {
   await assertSucceeds(setDoc(doc(as('u1'), 'users/u1/blocked/u2'), { userId: 'u2', createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(as('u2'), 'users/u1/blocked/u3'), { userId: 'u3', createdAt: serverTimestamp() }));
+});
+
+// ---------- comments ----------
+const comment = (over = {}) => ({ experienceId: 'p1_u3', userId: 'u1', userName: 'سارة', text: 'جميل', status: 'visible', createdAt: serverTimestamp(), ...over });
+test('comments: allowed only on approved experiences, as yourself, visible, verified', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'comments/c1'), comment()));
+  await assertFails(setDoc(doc(as('u1'), 'comments/c2'), comment({ experienceId: 'p1_u2' }))); // pending experience
+  await assertFails(setDoc(doc(as('u1'), 'comments/c3'), comment({ userId: 'u2' })));
+  await assertFails(setDoc(doc(as('u1'), 'comments/c4'), comment({ userName: 'منتحل' })));
+  await assertFails(setDoc(doc(as('u1'), 'comments/c5'), comment({ status: 'hidden' })));
+  await assertFails(setDoc(doc(as('u1'), 'comments/c6'), comment({ text: '' })));
+  await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'comments/c7'), comment()));
+});
+test('comments: hidden ones are visible only to the author and moderators; only moderators can hide', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'comments/h1'), { experienceId: 'p1_u3', userId: 'u2', userName: 'أحمد', text: 'x', status: 'hidden' });
+    await setDoc(doc(ctx.firestore(), 'comments/v1'), { experienceId: 'p1_u3', userId: 'u2', userName: 'أحمد', text: 'x', status: 'visible' });
+  });
+  await assertFails(getDoc(doc(as('u1'), 'comments/h1')));
+  await assertSucceeds(getDoc(doc(as('u2'), 'comments/h1')));
+  await assertSucceeds(getDoc(doc(staff(['comments.moderate']), 'comments/h1')));
+  await assertSucceeds(updateDoc(doc(staff(['comments.moderate']), 'comments/v1'), { status: 'hidden' }));
+  await assertFails(updateDoc(doc(as('u2'), 'comments/v1'), { status: 'hidden' })); // authors edit text only
+  await assertFails(updateDoc(doc(as('u1'), 'comments/v1'), { text: 'تعديل غيري' }));
+});
+test('comments: author or moderator can delete, others cannot', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'comments/d1'), { experienceId: 'p1_u3', userId: 'u2', userName: 'أحمد', text: 'x', status: 'visible' });
+  });
+  await assertFails(deleteDoc(doc(as('u1'), 'comments/d1')));
+  await assertSucceeds(deleteDoc(doc(as('u2'), 'comments/d1')));
+});
+
+// ---------- experiences: moderation and visibility ----------
+test('moderators cannot change experience status from the client (callable only)', async () => {
+  await assertFails(updateDoc(doc(staff(['experiences.moderate']), 'experiences/p1_u2'), { status: 'approved' }));
+});
+test('hidden experiences are not readable by other users, but stay readable to their author and moderators', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u4'), { userId: 'u4', placeId: 'p1', status: 'hidden', rating: 1 });
+  });
+  await assertFails(getDoc(doc(as('u1'), 'experiences/p1_u4')));
+  await assertSucceeds(getDoc(doc(as('u4'), 'experiences/p1_u4')));
+  await assertSucceeds(getDoc(doc(staff(['experiences.moderate']), 'experiences/p1_u4')));
+});
+test('experience queries must be constrained: approved list ok, unconstrained list denied', async () => {
+  const approved = query(collection(as('u1'), 'experiences'), where('status', '==', 'approved'));
+  await assertSucceeds(getDocs(approved));
+  await assertFails(getDocs(collection(as('u1'), 'experiences')));
+  const pending = query(collection(staff(['experiences.moderate']), 'experiences'), where('status', '==', 'pending'));
+  await assertSucceeds(getDocs(pending));
+});
+test('only the author can delete an experience', async () => {
+  await assertFails(deleteDoc(doc(as('u1'), 'experiences/p1_u2')));
+  await assertFails(deleteDoc(doc(staff(['experiences.moderate']), 'experiences/p1_u2')));
+  await assertSucceeds(deleteDoc(doc(as('u2'), 'experiences/p1_u2')));
+});
+
+// ---------- saved places, blocks, likes ----------
+test('saved places: private to the owner, owner must be verified to add', async () => {
+  const data = () => ({ placeId: 'p1', createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(as('u1'), 'users/u1/savedPlaces/p1'), data()));
+  await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'users/u1/savedPlaces/p1'), data()));
+  await assertFails(setDoc(doc(as('u2'), 'users/u1/savedPlaces/p1'), data()));
+  await assertFails(getDoc(doc(as('u2'), 'users/u1/savedPlaces/p1')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u1/savedPlaces/p1')));
+});
+test('block list is private; you cannot block yourself', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/u1/blocked/u2'), { userId: 'u2' });
+  });
+  await assertFails(getDoc(doc(as('u2'), 'users/u1/blocked/u2')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u1/blocked/u2')));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/blocked/u1'), { userId: 'u1', createdAt: serverTimestamp() }));
+});
+test('likes are readable only under your own id', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'likes/p1_u3_u2'), { experienceId: 'p1_u3', userId: 'u2' });
+  });
+  await assertFails(getDoc(doc(as('u1'), 'likes/p1_u3_u2')));
+  await assertSucceeds(getDoc(doc(as('u2'), 'likes/p1_u3_u2')));
+});
+
+// ---------- privilege escalation ----------
+test('admin_users: owner reads own, Super Admin reads all, other staff cannot', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'admin_users/staff1'), { role: 'moderator', perms: ['reports.manage'] });
+  });
+  await assertSucceeds(getDoc(doc(staff(['reports.manage']), 'admin_users/staff1')));
+  await assertFails(getDoc(doc(staff(['reports.manage']), 'admin_users/other')));
+  await assertSucceeds(getDocs(collection(as('boss', { admin: true, superAdmin: true }), 'admin_users')));
+  await assertFails(getDocs(collection(staff(['places.write']), 'admin_users')));
+  await assertFails(setDoc(doc(as('boss', { admin: true, superAdmin: true }), 'admin_users/x'), { role: 'admin' })); // functions only
+});
+test('claims cannot be self-granted through a malformed token shape', async () => {
+  // perms present but admin flag missing: not staff.
+  await assertFails(setDoc(doc(as('u1', { perms: ['places.write'] }), 'places/z'),
+    { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
+  // admin flag with a non-list perms value: no permission.
+  await assertFails(getDoc(doc(as('u1', { admin: true, perms: 'audit.read' }), 'audit_logs/a')));
+});
+test('audit_logs: readable only with audit.read (or Super Admin)', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'audit_logs/a'), { action: 'x' }); });
+  await assertFails(getDoc(doc(as('u1'), 'audit_logs/a')));
+  await assertFails(getDoc(doc(staff(['reports.manage']), 'audit_logs/a')));
+  await assertSucceeds(getDoc(doc(staff(['audit.read']), 'audit_logs/a')));
+  await assertSucceeds(getDoc(doc(as('boss', { admin: true, superAdmin: true }), 'audit_logs/a')));
+});
+test('reports: nobody can edit or delete a report from the client', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'reports/r9'), { reporterId: 'u1', targetType: 'user', targetId: 'u2', reason: 'spam', status: 'new' });
+  });
+  await assertFails(updateDoc(doc(as('u1'), 'reports/r9'), { status: 'resolved' }));
+  await assertFails(updateDoc(doc(staff(['reports.manage']), 'reports/r9'), { status: 'resolved' }));
+  await assertFails(deleteDoc(doc(as('u1'), 'reports/r9')));
+});
+test('staff cannot forge place ratings on update either', async () => {
+  const db = staff(['places.write']);
+  await assertSucceeds(updateDoc(doc(db, 'places/p1'), { description: 'وصف', updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'places/p1'), { ratingAvg: 5, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'places/p1'), { ratingDist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 99 }, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
 });

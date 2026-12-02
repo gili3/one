@@ -1,0 +1,59 @@
+package app.jarrabt.data
+
+import com.google.firebase.firestore.DocumentSnapshot
+
+/** Category or city. */
+data class Taxon(val id: String, val name: String, val active: Boolean, val order: Int)
+
+data class Place(
+    val id: String,
+    val name: String,
+    val categoryId: String,
+    val cityId: String,
+    val description: String,
+    val address: String,
+    val lat: Double,
+    val lng: Double,
+    val geohash: String,
+    val photos: List<String>,
+    val phone: String,
+    val status: String,
+    val featured: Boolean,
+    val ratingAvg: Double,
+    val ratingCount: Long,
+    /** Star (1..5) → number of approved experiences, maintained by the `onExperienceWritten` trigger. */
+    val ratingDist: Map<Int, Long> = emptyMap(),
+)
+
+enum class PlaceSort { TOP, NEWEST }
+
+data class PlacePage(val places: List<Place>, val cursor: DocumentSnapshot?, val endReached: Boolean)
+
+fun DocumentSnapshot.toTaxon(): Taxon? {
+    val name = getString("name") ?: return null
+    return Taxon(id, name, getBoolean("active") ?: true, (getLong("order") ?: 0L).toInt())
+}
+
+fun DocumentSnapshot.toPlace(): Place? {
+    val name = getString("name") ?: return null
+    return Place(
+        id = id,
+        name = name,
+        categoryId = getString("categoryId").orEmpty(),
+        cityId = getString("cityId").orEmpty(),
+        description = getString("description").orEmpty(),
+        address = getString("address").orEmpty(),
+        lat = getDouble("lat") ?: 0.0,
+        lng = getDouble("lng") ?: 0.0,
+        geohash = getString("geohash").orEmpty(),
+        photos = (get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        phone = getString("phone").orEmpty(),
+        status = getString("status") ?: "active",
+        featured = getBoolean("featured") ?: false,
+        ratingAvg = getDouble("ratingAvg") ?: 0.0,
+        ratingCount = getLong("ratingCount") ?: 0L,
+        ratingDist = (get("ratingDist") as? Map<*, *>)?.let { m ->
+            (1..5).associateWith { star -> (m[star.toString()] as? Number)?.toLong() ?: 0L }
+        }.orEmpty(),
+    )
+}

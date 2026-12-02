@@ -82,6 +82,8 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 
 dependencies {
     implementation(project(":shared:core"))
+    implementation(project(":shared:auth"))
+    implementation(project(":shared:data"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
@@ -106,6 +108,7 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.appcheck)
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
 

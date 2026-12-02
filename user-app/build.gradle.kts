@@ -14,6 +14,8 @@ if (file("google-services.json").exists()) {
 
 val appIdValue = providers.gradleProperty("userAppId").get()
 val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+// Maps key comes from env (CI secret) or -PMAPS_API_KEY / local.properties-less gradle property; never committed.
+val mapsKey: String = System.getenv("MAPS_API_KEY") ?: providers.gradleProperty("MAPS_API_KEY").orElse("").get()
 
 android {
     namespace = "app.jarrabt.user"
@@ -25,6 +27,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
     }
 
     signingConfigs {
@@ -82,6 +85,8 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 
 dependencies {
     implementation(project(":shared:core"))
+    implementation(project(":shared:auth"))
+    implementation(project(":shared:data"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
@@ -91,6 +96,10 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    implementation(libs.play.services.maps)
+    implementation(libs.play.services.location)
+    implementation(libs.maps.compose)
+    implementation(libs.maps.compose.utils)
 
     implementation(libs.hilt.android)
     implementation(libs.hilt.navigation.compose)
@@ -106,6 +115,7 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.appcheck)
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
 

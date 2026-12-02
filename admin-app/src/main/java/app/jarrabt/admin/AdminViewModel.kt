@@ -1,0 +1,101 @@
+package app.jarrabt.admin
+
+import android.content.Context
+import android.net.Uri
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.jarrabt.data.AdminRepository
+import app.jarrabt.data.ImageUtils
+import app.jarrabt.data.Place
+import app.jarrabt.data.PlaceDraft
+import app.jarrabt.data.Taxon
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AdminUi(
+    val places: List<Place> = emptyList(),
+    val categories: List<Taxon> = emptyList(),
+    val cities: List<Taxon> = emptyList(),
+    val loading: Boolean = false,
+    val busy: Boolean = false,
+    @StringRes val error: Int? = null,
+    @StringRes val info: Int? = null,
+)
+
+class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
+    constructor() : this(AdminRepository())
+
+    private val _ui = MutableStateFlow(AdminUi())
+    val ui: StateFlow<AdminUi> = _ui.asStateFlow()
+
+    init { reload() }
+
+    private fun errorOf(e: Exception): Int =
+        if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) R.string.err_no_permission
+        else R.string.err_save
+
+    fun reload() {
+        viewModelScope.launch {
+            _ui.update { it.copy(loading = true, error = null) }
+            try {
+                // Each list is optional: a role without a permission just sees an empty section.
+                val categories = runCatching { repo.allTaxa("categories") }.getOrDefault(emptyList())
+                val cities = runCatching { repo.allTaxa("cities") }.getOrDefault(emptyList())
+                val places = runCatching { repo.allPlaces() }.getOrDefault(emptyList())
+                _ui.update { it.copy(loading = false, categories = categories, cities = cities, places = places) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(loading = false, error = R.string.err_load) }
+            }
+        }
+    }
+
+    fun clearMessages() { _ui.update { it.copy(error = null, info = null) } }
+
+    fun savePlace(context: Context, uid: String, draft: PlaceDraft, newImages: List<Uri>, onDone: () -> Unit) {
+        if (draft.name.isBlank()) { _ui.update { it.copy(error = R.string.err_name_required) }; return }
+        if (draft.categoryId.isBlank() || draft.cityId.isBlank() ||
+            draft.lat !in -90.0..90.0 || draft.lng !in -180.0..180.0
+        ) { _ui.update { it.copy(error = R.string.err_invalid) }; return }
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            _ui.update { it.copy(busy = true, error = null, info = null) }
+            try {
+                val bytes = withContext(Dispatchers.IO) { newImages.map { ImageUtils.compress(appContext, it) } }
+                repo.savePlace(uid, draft, bytes)
+                _ui.update { it.copy(busy = false, info = R.string.saved_ok) }
+                reload()
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(busy = false, error = errorOf(e)) }
+            }
+        }
+    }
+
+    fun saveTaxon(collection: String, uid: String, id: String?, name: String, active: Boolean, order: Int) {
+        if (name.isBlank()) { _ui.update { it.copy(error = R.string.err_name_required) }; return }
+        viewModelScope.launch {
+            _ui.update { it.copy(busy = true, error = null, info = null) }
+            try {
+                repo.saveTaxon(collection, uid, id, name, active, order)
+                _ui.update { it.copy(busy = false, info = R.string.saved_ok) }
+                reload()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(busy = false, error = errorOf(e)) }
+            }
+        }
+    }
+}

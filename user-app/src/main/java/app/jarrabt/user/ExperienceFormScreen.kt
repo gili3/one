@@ -1,0 +1,177 @@
+package app.jarrabt.user
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.jarrabt.auth.AuthState
+import app.jarrabt.data.MAX_EXPERIENCE_PHOTOS
+import app.jarrabt.data.MAX_EXPERIENCE_TEXT
+import coil3.compose.AsyncImage
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun Stars(rating: Int, size: Int = 28, onChange: ((Int) -> Unit)? = null) {
+    Row {
+        (1..5).forEach { i ->
+            Text(
+                if (i <= rating) "★" else "☆", fontSize = size.sp, color = MaterialTheme.colorScheme.primary,
+                modifier = if (onChange != null) Modifier.clickable { onChange(i) }.padding(horizontal = 2.dp) else Modifier,
+            )
+        }
+    }
+}
+
+fun formatDate(millis: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit) {
+    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId") { ExperienceFormViewModel(placeId, session.uid) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var showDate by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    LaunchedEffect(ui.done) { if (ui.done) onBack() }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_EXPERIENCE_PHOTOS)) { vm.addPhotos(it) }
+
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextButton(onClick = onBack, enabled = !ui.saving) { Text(stringResource(R.string.btn_back)) }
+        if (ui.loading) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Column
+        }
+        val place = ui.place
+        if (place == null) {
+            Text(stringResource(ui.error ?: R.string.place_not_found), color = MaterialTheme.colorScheme.error)
+            Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+            return@Column
+        }
+
+        Text(
+            stringResource(if (ui.isEdit) R.string.exp_edit_title else R.string.exp_add_title),
+            style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary,
+        )
+        Text(place.name, style = MaterialTheme.typography.titleMedium)
+
+        Text(stringResource(R.string.exp_rating))
+        Stars(ui.rating, onChange = vm::setRating)
+
+        OutlinedTextField(
+            value = ui.text, onValueChange = vm::setText, modifier = Modifier.fillMaxWidth().height(160.dp),
+            label = { Text(stringResource(R.string.exp_text_hint)) },
+            supportingText = { Text("${ui.text.length}/$MAX_EXPERIENCE_TEXT") },
+        )
+
+        OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.exp_visit_date, formatDate(ui.visitDateMillis)))
+        }
+
+        Text(stringResource(R.string.exp_photos, ui.photoCount, MAX_EXPERIENCE_PHOTOS))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(ui.keptPhotos) { url -> PhotoThumb(url) { vm.removeKept(url) } }
+            items(ui.newPhotos) { uri -> PhotoThumb(uri) { vm.removeNew(uri) } }
+        }
+        OutlinedButton(
+            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = ui.photoCount < MAX_EXPERIENCE_PHOTOS && !ui.saving,
+        ) { Text(stringResource(R.string.exp_add_photos)) }
+
+        Text(stringResource(R.string.exp_review_notice), style = MaterialTheme.typography.bodySmall)
+        ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+
+        Button(onClick = { vm.submit(context) }, enabled = ui.canSubmit, modifier = Modifier.fillMaxWidth()) {
+            if (ui.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Text(stringResource(if (ui.isEdit) R.string.exp_save_changes else R.string.exp_submit))
+        }
+        if (ui.isEdit) {
+            TextButton(onClick = { confirmDelete = true }, enabled = !ui.saving, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.exp_delete), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    if (showDate) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = ui.visitDateMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= System.currentTimeMillis()
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDate = false },
+            confirmButton = {
+                TextButton(onClick = { state.selectedDateMillis?.let(vm::setDate); showDate = false }) { Text(stringResource(R.string.btn_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { showDate = false }) { Text(stringResource(R.string.btn_cancel)) } },
+        ) { DatePicker(state = state) }
+    }
+
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.exp_delete)) },
+            text = { Text(stringResource(R.string.exp_delete_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text(stringResource(R.string.btn_ok)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun PhotoThumb(model: Any, onRemove: () -> Unit) {
+    Box {
+        AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp))
+        Text(
+            "✕", color = MaterialTheme.colorScheme.error, fontSize = 18.sp,
+            modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onRemove).padding(6.dp),
+        )
+    }
+}

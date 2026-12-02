@@ -17,6 +17,7 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,10 +59,14 @@ jobs:
           fi
 
       - name: Unit tests
-        run: gradle :shared:core:testDebugUnitTest :${{ matrix.app }}:testDebugUnitTest --stacktrace
+        run: gradle :shared:core:testDebugUnitTest :shared:data:testDebugUnitTest :${{ matrix.app }}:testDebugUnitTest --stacktrace
 
       - name: Build debug APK
         run: gradle :${{ matrix.app }}:assembleDebug --stacktrace
+
+      # Catches R8 / resource-shrinking failures before a release is cut (unsigned unless the keystore secret is present).
+      - name: Build release (R8 check)
+        run: gradle :${{ matrix.app }}:assembleRelease --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
