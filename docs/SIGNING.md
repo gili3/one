@@ -10,20 +10,16 @@
 4. في Play Console عند رفع أول AAB: اختر Play App Signing (يستخدم المفتاح الذي وقّعت به كمفتاح رفع). `upload_certificate.pem` للمرجع إن طُلب منك تسجيل شهادة الرفع.
 5. ينفع مفتاح الرفع نفسه للتطبيقين.
 
-## بصمات SHA لتسجيل الدخول بـ Google (مهم جداً)
-أضفها في Firebase → Project settings → كل تطبيق Android، ثم **نزّل google-services.json من جديد**:
+## مفتاح واحد للجميع
+بناء debug وrelease في CI يوقَّعان كلاهما بـ `one-release.jks` (عبر أسرار KEYSTORE_*). فتحتاج Firebase بصمة واحدة فقط:
 
-| البيئة | البصمات |
-|---|---|
-| dev | بصمة `keystore/debug.keystore` الثابتة (في المستودع) |
-| prod | بصمة مفتاح الرفع **و**بصمة **App signing key** من Play Console ← Test and release ← App integrity |
+- SHA-1: `72:5C:EB:0C:97:99:51:CC:41:86:9E:4E:C1:EE:CC:05:E1:76:3D:B5`
+- SHA-256: `9F:72:0E:35:A9:4C:55:DD:F3:B0:8D:D3:A5:5B:D6:15:53:2C:33:8F:9E:64:90:C0:0D:56:C4:9C:AE:36:78:FE`
 
-بدون بصمة App signing key من Play، يعمل تسجيل الدخول في البناء المحلي ويفشل في النسخة المنزّلة من المتجر.
+أضفها لكل تطبيق في Firebase، ثم نزّل google-services.json. وبعد أول AAB أضف أيضاً بصمة **App signing key** من Play Console ← Test and release ← App integrity (للنسخة المنزّلة من المتجر).
 
-بصمة debug الثابتة:
-- SHA-1: `DC:95:80:72:3F:D8:A7:71:80:E1:C8:FE:6C:71:62:0B:94:E5:0A:DD`
-- SHA-256: `7F:1A:9C:15:95:AB:85:E1:CF:D2:24:D1:78:71:F6:FA:23:A4:00:D3:BF:03:10:62:F6:5C:17:9F:25:64:CF:C1`
+> `keystore/debug.keystore` في المستودع احتياطي فقط حين لا توجد أسرار (مثل fork)؛ لا تسجّل بصمته في Firebase.
 
 ## تحذيرات
 - لا ترفع ملف upload.jks ولا كلمات المرور إلى المستودع (`.gitignore` يمنعه).
-- مفتاح debug الموجود في المستودع غير سري عمداً؛ لا تستخدمه للإنتاج.
+- مفتاح `keystore/debug.keystore` الاحتياطي غير سري عمداً.

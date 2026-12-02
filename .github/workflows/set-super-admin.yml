@@ -3,11 +3,6 @@ name: Set Super Admin (one-time bootstrap)
 on:
   workflow_dispatch:
     inputs:
-      env:
-        description: Target environment
-        type: choice
-        options: [dev, prod]
-        required: true
       email:
         description: Email of an account that has already signed in once
         required: true
@@ -15,7 +10,6 @@ on:
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.env }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,8 +20,8 @@ jobs:
       - name: Grant Super Admin
         working-directory: firebase/functions
         env:
-          SA_JSON: ${{ inputs.env == 'prod' && secrets.FIREBASE_SA_PROD || secrets.FIREBASE_SA_DEV }}
-          PROJECT_ID: ${{ inputs.env == 'prod' && secrets.FIREBASE_PROJECT_PROD || secrets.FIREBASE_PROJECT_DEV }}
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
           EMAIL: ${{ inputs.email }}
         run: |
           echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"

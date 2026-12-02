@@ -24,13 +24,13 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
-      - name: Inject Firebase prod config (required)
+      - name: Inject Firebase config (required)
         env:
-          USER_JSON: ${{ secrets.USER_GOOGLE_SERVICES_PROD }}
-          ADMIN_JSON: ${{ secrets.ADMIN_GOOGLE_SERVICES_PROD }}
+          USER_JSON: ${{ secrets.USER_GOOGLE_SERVICES }}
+          ADMIN_JSON: ${{ secrets.ADMIN_GOOGLE_SERVICES }}
         run: |
           if [ "${{ inputs.app }}" = "user-app" ]; then DATA="$USER_JSON"; else DATA="$ADMIN_JSON"; fi
-          if [ -z "$DATA" ]; then echo "Missing prod google-services secret"; exit 1; fi
+          if [ -z "$DATA" ]; then echo "Missing google-services secret"; exit 1; fi
           echo "$DATA" | base64 -d > ${{ inputs.app }}/google-services.json
 
       - name: Decode keystore

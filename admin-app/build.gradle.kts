@@ -28,12 +28,20 @@ android {
     }
 
     signingConfigs {
-        // Fixed shared debug key so the SHA-1/256 stays stable across CI runs (register it in Firebase dev).
-        getByName("debug") {
-            storeFile = rootProject.file("keystore/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+                getByName("debug") {
+            if (keystorePath != null) {
+                // Same key as release (one-release.jks): a single SHA fingerprint set for Firebase.
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            } else {
+                // Fallback (forks / no secrets): fixed shared debug key, not for Firebase.
+                storeFile = rootProject.file("keystore/debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
         if (keystorePath != null) {
             create("release") {

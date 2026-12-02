@@ -1,28 +1,30 @@
-# الأسرار المطلوبة (GitHub → Settings → Secrets and variables → Actions)
+# الأسرار المطلوبة (مشروع Firebase واحد للتطبيقين)
 
-كل ملف يُحوَّل إلى base64 قبل لصقه: `base64 -w0 file` (على الجوال: أي أداة base64 أو اطلب مني تحويله).
+GitHub ← Settings ← Secrets and variables ← Actions. الملفات تُحوَّل إلى base64: `base64 -w0 file`.
 
-## البناء التجريبي (اختياري في أول بناء)
 | Secret | المحتوى |
 |---|---|
-| USER_GOOGLE_SERVICES_DEV | google-services.json لتطبيق المستخدمين (Firebase dev) |
-| ADMIN_GOOGLE_SERVICES_DEV | google-services.json لتطبيق الإدارة (Firebase dev) |
-
-## الإصدار (release.yml)
-| Secret | المحتوى |
-|---|---|
-| USER_GOOGLE_SERVICES_PROD / ADMIN_GOOGLE_SERVICES_PROD | ملفات prod |
-| KEYSTORE_BASE64 | ملف keystore (upload key) |
-| KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD | بيانات المفتاح |
-
-## نشر Firebase (firebase-deploy.yml وset-super-admin.yml) — أنشئ Environments باسم dev وprod
-| Secret | المحتوى |
-|---|---|
-| FIREBASE_SA_DEV / FIREBASE_SA_PROD | مفتاح Service Account (JSON، base64). الأدوار: Firebase Admin، Cloud Functions Admin، Service Account User، Artifact Registry Writer |
-| FIREBASE_PROJECT_DEV / FIREBASE_PROJECT_PROD | معرّف مشروع Firebase |
+| USER_GOOGLE_SERVICES | google-services.json لتطبيق المستخدمين (base64) |
+| ADMIN_GOOGLE_SERVICES | google-services.json لتطبيق الإدارة (base64) |
+| KEYSTORE_BASE64 | ملف مفتاح الرفع (base64) |
+| KEYSTORE_PASSWORD | كلمة مرور المخزن |
+| KEY_ALIAS | `one` |
+| KEY_PASSWORD | كلمة مرور المفتاح (نفس المخزن غالباً) |
+| FIREBASE_SA | مفتاح Service Account (JSON، base64). الأدوار: Firebase Admin، Cloud Functions Admin، Service Account User، Artifact Registry Writer |
+| FIREBASE_PROJECT | معرّف مشروع Firebase |
 
 ## قبل أول بناء
-عدّل `userAppId` و`adminAppId` في `gradle.properties`. البناء يفشل عمداً برسالة واضحة إن بقيا `CHANGE_ME`.
+عدّل `userAppId` و`adminAppId` في `gradle.properties` (يفشل البناء عمداً إن بقيا `CHANGE_ME`).
 
-## ترتيب التشغيل بعد الأسرار
-1. Firebase tests (تلقائي) ← 2. Deploy Firebase (dev) ← 3. سجّل دخولاً بحسابك من التطبيق مرة ← 4. Set Super Admin (dev) ← 5. كرّر لـ prod.
+## بصمة SHA (واحدة)
+كل البناءات (debug وrelease) تُوقَّع بـ one-release.jks، فسجّل بصمته فقط لكل تطبيق في Firebase:
+- SHA-1 `72:5C:EB:0C:97:99:51:CC:41:86:9E:4E:C1:EE:CC:05:E1:76:3D:B5`
+- SHA-256 `9F:72:0E:35:A9:4C:55:DD:F3:B0:8D:D3:A5:5B:D6:15:53:2C:33:8F:9E:64:90:C0:0D:56:C4:9C:AE:36:78:FE`
+- بعد أول AAB: بصمة App signing key من Play Console.
+ثم نزّل google-services.json بعد الإضافة.
+
+## ترتيب التشغيل
+Firebase tests ← Deploy Firebase ← سجّل دخولاً بحسابك من التطبيق مرة ← Set Super Admin.
+
+## ملاحظة
+مشروع واحد يعني أن بيانات التجربة والإنتاج مشتركة. قبل الإطلاق العام يُنصح بمشروع إنتاج منفصل (يكفي تغيير الأسرار الأربعة: الملفين و FIREBASE_SA و FIREBASE_PROJECT).
