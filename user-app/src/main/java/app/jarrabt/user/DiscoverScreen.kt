@@ -46,11 +46,6 @@ import coil3.compose.AsyncImage
 import java.util.Locale
 
 @Composable
-fun ratingText(place: Place): String =
-    if (place.ratingCount == 0L) stringResource(R.string.no_rating)
-    else stringResource(R.string.rating_fmt, String.format(Locale.US, "%.1f", place.ratingAvg), place.ratingCount.toInt())
-
-@Composable
 fun DiscoverScreen(onOpen: (String) -> Unit, vm: DiscoverViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val categoryNames = ui.categories.associate { it.id to it.name }
@@ -99,53 +94,6 @@ fun DiscoverScreen(onOpen: (String) -> Unit, vm: DiscoverViewModel = viewModel()
                     ui.places.isEmpty() && ui.metaLoaded && ui.cities.isNotEmpty() -> Text(stringResource(R.string.empty_places))
                     !ui.endReached -> OutlinedButton(onClick = vm::loadMore) { Text(stringResource(R.string.load_more)) }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Discover / saved card. Top image: the official cover (falling back to the first official gallery photo);
- * with no cover at all, the logo (icon) is shown centred on the brand gradient, then the first letter of the name.
- * When both a cover and a logo exist, the logo also sits on the cover as a small round badge.
- */
-@Composable
-internal fun PlaceCard(place: Place, categoryName: String?, onClick: () -> Unit) {
-    val cover = place.coverUrl.ifBlank { place.photos.firstOrNull().orEmpty() }
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(160.dp)) {
-                when {
-                    cover.isNotBlank() -> {
-                        AsyncImage(
-                            model = cover, contentDescription = place.name, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (place.logoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = place.logoUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).size(48.dp)
-                                    .clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(2.dp).clip(CircleShape),
-                            )
-                        }
-                    }
-                    else -> Box(Modifier.fillMaxSize().jarrabtGradient(), contentAlignment = Alignment.Center) {
-                        if (place.logoUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = place.logoUrl, contentDescription = place.name, contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(3.dp).clip(CircleShape),
-                            )
-                        } else {
-                            Text(place.name.take(1), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-            }
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(place.name, style = MaterialTheme.typography.titleMedium)
-                categoryName?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-                if (place.address.isNotBlank()) Text(place.address, style = MaterialTheme.typography.bodySmall)
-                Text(ratingText(place), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
