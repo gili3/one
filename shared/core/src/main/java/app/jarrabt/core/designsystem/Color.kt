@@ -9,4 +9,11 @@ object JarrabtColors {
     val PaleMint = Color(0xFFD8E9E5)
     val SoftIvory = Color(0xFFF5F7F3)
     val DarkCharcoal = Color(0xFF202F35)
+
+    // Extended tones used by cards, dark mode and accents.
+    val DeepTealDark = Color(0xFF0E4A4E)
+    val Sand = Color(0xFFE8B86A)
+    val Coral = Color(0xFFE0675A)
+    val NightSurface = Color(0xFF121C1F)
+    val NightCard = Color(0xFF1B2A2E)
 }

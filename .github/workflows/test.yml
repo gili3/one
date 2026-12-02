@@ -1,0 +1,103 @@
+name: Test everything (Android + rules + indexes + functions)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upgrade_npm:
+        description: Upgrade all npm packages to latest before testing
+        type: boolean
+        default: true
+      deploy:
+        description: Deploy rules + indexes + functions + hosting if everything passes
+        type: boolean
+        default: false
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: '8.14.3' }
+      # App IDs are irrelevant for tests; fixed values avoid the CHANGE_ME guard.
+      - name: Unit tests + lint + R8 release check (both apps)
+        run: >
+          gradle
+          :shared:core:testDebugUnitTest :shared:data:testDebugUnitTest :shared:auth:testDebugUnitTest
+          :user-app:testDebugUnitTest :admin-app:testDebugUnitTest
+          :user-app:assembleRelease :admin-app:assembleRelease
+          -PuserAppId=ci.test.user -PadminAppId=ci.test.admin --stacktrace
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: android-reports
+          path: |
+            **/build/reports/
+            **/build/test-results/
+
+  firebase:
+    runs-on: ubuntu-latest
+    env:
+      UPGRADE: ${{ github.event_name != 'workflow_dispatch' || inputs.upgrade_npm }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+
+      - name: Upgrade npm packages to latest
+        if: env.UPGRADE == 'true'
+        run: |
+          for d in firebase firebase/functions; do
+            (cd "$d" && npx --yes npm-check-updates -u)
+          done
+
+      - name: Install
+        run: |
+          (cd firebase && npm install)
+          (cd firebase/functions && npm install)
+
+      - name: Validate firestore indexes JSON
+        run: |
+          node -e "const j=require('./firebase/firestore.indexes.json'); if(!Array.isArray(j.indexes)) throw new Error('indexes[] missing'); console.log(j.indexes.length+' composite indexes, '+(j.fieldOverrides||[]).length+' overrides OK')"
+
+      - name: Build functions (TypeScript)
+        working-directory: firebase/functions
+        run: npm run build
+
+      - name: Rules + indexes tests (emulators)
+        working-directory: firebase
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore,storage --project demo-test "npm test"
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    needs: [android, firebase]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Refuse to publish placeholders
+        run: |
+          if grep -rn "CONTACT_EMAIL_HERE" firebase/hosting/public; then
+            echo "::error::Replace CONTACT_EMAIL_HERE first."; exit 1
+          fi
+      - name: Deploy
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
+        run: |
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase
+          npx --yes firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage,functions,hosting --project "$PROJECT_ID" --non-interactive --force

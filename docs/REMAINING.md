@@ -17,7 +17,7 @@
 | 7 → 8 | انظر أدناه | لم يبدأ |
 
 ## 2. ما عليك الآن (بالترتيب)
-1. غيّر `userAppId` و`adminAppId` في `gradle.properties`.
+1. تم ضبط `com.locway.app` و`com.locway.manage` في `gradle.properties`.
 2. فعّل في Firebase: Google + Email/Password + **Anonymous**، Firestore (me-central2)، Storage، Blaze، **App Check (Play Integrity)**.
 3. أضف بصمة مفتاحك (SHA-1/256) للتطبيقين ونزّل `google-services.json` بعدها.
 4. أضف الأسرار (docs/SECRETS.md).
@@ -26,14 +26,14 @@
 7. سجّل دخولاً من التطبيق ثم شغّل `Set Super Admin` ببريدك.
 8. **App Check في التطوير:** شغّل نسخة debug مرة، انسخ الـ debug token من Logcat (وسم `DebugAppCheckProvider`) وسجّله في Firebase ← App Check ← Manage debug tokens. لا تفعّل **Enforce** إلا بعد مراقبة المقاييس يوماً أو يومين.
 9. أضف من تطبيق Manage: مدينة (الخرطوم) وتصنيفات ثم أماكن. جرّب دورة كاملة: تجربة ← قبول ← ظهور ← إخفاء.
-10. **Google Play:** اتبع `docs/play/LISTING.md` (استبدل `CONTACT_EMAIL_HERE` وشغّل `Deploy Firebase Hosting`) وانقل أجوبة `docs/play/DATA_SAFETY.md`.
+10. **Google Play:** اتبع `docs/play/LISTING.md` (استبدل `yxr.249@gmail.com` وشغّل `Deploy Firebase Hosting`) وانقل أجوبة `docs/play/DATA_SAFETY.md`.
 
 ## 3. ما تبقى كتابته (v2/v3 فقط)
 
 ### v2
 - الفعاليات كاملة، إشعارات FCM مع الروابط وعداد غير المقروء، لوحة تحكم وإدارة مستخدمين وإعدادات المنصة، مراجعة الصور والتعليقات.
 - اختبارات ViewModels/Repositories تحتاج Fakes أو محاكي Firestore؛ أُجّلت لأن الواجهات الحالية تبني `FirebaseFirestore` مباشرة. الأنسب عند البدء: حقن الواجهات (interfaces) ثم كتابتها.
-- ساعات عمل المكان: الحقل `workingHours` مسموح في القواعد، لكن لا إدخال له في Manage ولا عرض في التطبيق بعد.
+- ~~ساعات عمل المكان~~: أُنجزت (حقل نصي في Manage + عرض في تفاصيل المكان).
 
 ### v3
 - الفيديو، دخول بالهاتف، أداء وكاش، مدن جديدة.

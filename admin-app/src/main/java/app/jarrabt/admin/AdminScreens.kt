@@ -101,6 +101,7 @@ fun PlaceFormScreen(
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var address by rememberSaveable { mutableStateOf(initial?.address.orEmpty()) }
     var phone by rememberSaveable { mutableStateOf(initial?.phone.orEmpty()) }
+    var hours by rememberSaveable { mutableStateOf(initial?.workingHours.orEmpty()) }
     var latText by rememberSaveable { mutableStateOf(initial?.lat?.toString().orEmpty()) }
     var lngText by rememberSaveable { mutableStateOf(initial?.lng?.toString().orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf(initial?.categoryId.orEmpty()) }
@@ -128,6 +129,7 @@ fun PlaceFormScreen(
             phone, { phone = it }, label = { Text(stringResource(R.string.f_phone)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(hours, { hours = it }, label = { Text(stringResource(R.string.f_hours)) }, minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 latText, { latText = it }, label = { Text(stringResource(R.string.f_lat)) }, singleLine = true,
@@ -180,7 +182,7 @@ fun PlaceFormScreen(
             onClick = {
                 val draft = PlaceDraft(
                     id = initial?.id, name = name, categoryId = categoryId, cityId = cityId,
-                    description = description, address = address, phone = phone,
+                    description = description, address = address, phone = phone, workingHours = hours,
                     lat = latText.trim().toDoubleOrNull() ?: Double.NaN,
                     lng = lngText.trim().toDoubleOrNull() ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,

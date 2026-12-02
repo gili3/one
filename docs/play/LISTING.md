@@ -1,7 +1,7 @@
 # Google Play — بيانات الإدراج والإطلاق (Locway)
 
 ## قبل أي شيء
-1. استبدل `CONTACT_EMAIL_HERE` في `firebase/hosting/public/*.html` ببريدك الحقيقي، ثم شغّل workflow **Deploy Firebase Hosting**.
+1. استبدل `yxr.249@gmail.com` في `firebase/hosting/public/*.html` ببريدك الحقيقي، ثم شغّل workflow **Deploy Firebase Hosting**.
 2. الرابطان المطلوبان في Play Console:
    - سياسة الخصوصية: `https://<PROJECT_ID>.web.app/privacy`
    - حذف الحساب (App content ← Data safety ← Delete account URL): `https://<PROJECT_ID>.web.app/delete-account`

@@ -17,6 +17,8 @@ data class Place(
     val geohash: String,
     val photos: List<String>,
     val phone: String,
+    /** Free text, e.g. "السبت–الخميس 9ص–10م". Empty when unknown. */
+    val workingHours: String = "",
     val status: String,
     val featured: Boolean,
     val ratingAvg: Double,
@@ -48,6 +50,7 @@ fun DocumentSnapshot.toPlace(): Place? {
         geohash = getString("geohash").orEmpty(),
         photos = (get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty(),
         phone = getString("phone").orEmpty(),
+        workingHours = getString("workingHours").orEmpty(),
         status = getString("status") ?: "active",
         featured = getBoolean("featured") ?: false,
         ratingAvg = getDouble("ratingAvg") ?: 0.0,

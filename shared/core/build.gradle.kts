@@ -21,5 +21,10 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.material3)
     api(libs.compose.ui.tooling.preview)
+    api(libs.compose.material.icons)
+    api(libs.compose.animation)
+    api(libs.lottie.compose)
+    api(libs.shimmer)
+    api(libs.androidx.splashscreen)
     testImplementation(libs.junit)
 }

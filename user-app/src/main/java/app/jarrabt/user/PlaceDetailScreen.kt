@@ -83,6 +83,10 @@ fun PlaceDetailScreen(
                 }
                 if (place.address.isNotBlank()) Text(place.address)
                 if (place.description.isNotBlank()) Text(place.description)
+                if (place.workingHours.isNotBlank()) {
+                    Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(place.workingHours)
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
