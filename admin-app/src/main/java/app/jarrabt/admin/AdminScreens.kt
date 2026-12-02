@@ -54,6 +54,7 @@ import coil3.compose.AsyncImage
 private fun StatusLine(ui: AdminUi) {
     if (ui.busy || ui.loading) CircularProgressIndicator(Modifier.padding(4.dp))
     ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    ui.errorDetail?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     ui.info?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.primary) }
 }
 

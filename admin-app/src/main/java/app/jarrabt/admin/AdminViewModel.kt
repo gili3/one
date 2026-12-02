@@ -29,6 +29,7 @@ data class AdminUi(
     val loading: Boolean = false,
     val busy: Boolean = false,
     @StringRes val error: Int? = null,
+    val errorDetail: String? = null,
     @StringRes val info: Int? = null,
 )
 
@@ -53,9 +54,16 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
         }
     }
 
+    /** Temporary diagnostics: exact exception shown under the error message. */
+    private fun detailOf(e: Exception): String {
+        val cause = e.cause?.let { " | سبب: ${it::class.java.simpleName}: ${it.message}" }.orEmpty()
+        val storage = (e as? StorageException)?.let { " | storageCode=${it.errorCode} http=${it.httpResultCode}" }.orEmpty()
+        return "${e::class.java.simpleName}: ${e.message}$storage$cause".take(400)
+    }
+
     fun reload() {
         viewModelScope.launch {
-            _ui.update { it.copy(loading = true, error = null) }
+            _ui.update { it.copy(loading = true, error = null, errorDetail = null) }
             try {
                 // Each list is optional: a role without a permission just sees an empty section.
                 val categories = runCatching { repo.allTaxa("categories") }.getOrDefault(emptyList())
@@ -70,7 +78,7 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
         }
     }
 
-    fun clearMessages() { _ui.update { it.copy(error = null, info = null) } }
+    fun clearMessages() { _ui.update { it.copy(error = null, errorDetail = null, info = null) } }
 
     fun savePlace(context: Context, uid: String, draft: PlaceDraft, newImages: List<Uri>, onDone: () -> Unit) {
         if (draft.name.isBlank()) { _ui.update { it.copy(error = R.string.err_name_required) }; return }
@@ -79,7 +87,7 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
         ) { _ui.update { it.copy(error = R.string.err_invalid) }; return }
         val appContext = context.applicationContext
         viewModelScope.launch {
-            _ui.update { it.copy(busy = true, error = null, info = null) }
+            _ui.update { it.copy(busy = true, error = null, errorDetail = null, info = null) }
             try {
                 val bytes = withContext(Dispatchers.IO) { newImages.map { ImageUtils.compress(appContext, it) } }
                 repo.savePlace(uid, draft, bytes)
@@ -89,7 +97,7 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(busy = false, error = errorOf(e)) }
+                _ui.update { it.copy(busy = false, error = errorOf(e), errorDetail = detailOf(e)) }
             }
         }
     }
@@ -97,7 +105,7 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
     fun saveTaxon(collection: String, uid: String, id: String?, name: String, active: Boolean, order: Int) {
         if (name.isBlank()) { _ui.update { it.copy(error = R.string.err_name_required) }; return }
         viewModelScope.launch {
-            _ui.update { it.copy(busy = true, error = null, info = null) }
+            _ui.update { it.copy(busy = true, error = null, errorDetail = null, info = null) }
             try {
                 repo.saveTaxon(collection, uid, id, name, active, order)
                 _ui.update { it.copy(busy = false, info = R.string.saved_ok) }
@@ -105,7 +113,7 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(busy = false, error = errorOf(e)) }
+                _ui.update { it.copy(busy = false, error = errorOf(e), errorDetail = detailOf(e)) }
             }
         }
     }
