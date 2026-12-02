@@ -232,6 +232,16 @@ test('staff cannot forge place ratings on update either', async () => {
   await assertFails(updateDoc(doc(db, 'places/p1'), { ratingDist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 99 }, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
 });
 
+test('staff can edit an older place that has legacy/extra fields; clients still cannot touch createdAt or ratings', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'places/legacy'), { ...PLACE, createdAt: Timestamp.now(), updatedAt: Timestamp.now(), lastModifiedBy: 'seed', legacyField: 'x' });
+  });
+  const db = staff(['places.write']);
+  await assertSucceeds(updateDoc(doc(db, 'places/legacy'), { logoUrl: 'https://x/l.jpg', coverUrl: 'https://x/c.jpg', updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'places/legacy'), { createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+  await assertFails(updateDoc(doc(db, 'places/legacy'), { someNewField: 1, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
+});
+
 test('users: any signed-in account can read one profile but cannot list all profiles', async () => {
   await assertSucceeds(getDoc(doc(as('u1'), 'users/u2')));
   await assertFails(getDocs(collection(as('u1'), 'users')));

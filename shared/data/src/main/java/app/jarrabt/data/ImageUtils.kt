@@ -3,16 +3,32 @@ package app.jarrabt.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.util.UUID
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 object ImageUtils {
     /** Decodes, honours EXIF rotation, downsizes to [maxSide] and re-encodes as JPEG. */
     fun compress(context: Context, uri: Uri, maxSide: Int = 1600, quality: Int = 80): ByteArray {
+        val bmp = decodeUpright(context, uri, maxSide)
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        return out.toByteArray()
+    }
+
+    /** Decodes [uri], applies EXIF rotation and downsizes so the longest side is at most [maxSide]. */
+    fun decodeUpright(context: Context, uri: Uri, maxSide: Int): Bitmap {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         // decodeStream returns null when inJustDecodeBounds = true, so success is judged by the bounds, not the result.
@@ -38,8 +54,29 @@ object ImageUtils {
             if (rotation != 0f) m.postRotate(rotation)
             bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
         }
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        return out.toByteArray()
+        return bmp
+    }
+
+    /**
+     * Crops the region (left, top, width, height — in [src] pixels) and scales it to [outW] x [outH].
+     * The result is written to the app cache as a JPEG and returned as a file Uri, so the normal
+     * [compress] path (and the rest of the save flow) works on it unchanged.
+     */
+    fun cropToFile(
+        context: Context, src: Bitmap,
+        left: Float, top: Float, width: Float, height: Float,
+        outW: Int, outH: Int, quality: Int = 90,
+    ): Uri {
+        val l = left.roundToInt().coerceIn(0, src.width - 1)
+        val t = top.roundToInt().coerceIn(0, src.height - 1)
+        val r = (left + width).roundToInt().coerceIn(l + 1, src.width)
+        val b = (top + height).roundToInt().coerceIn(t + 1, src.height)
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(src, Rect(l, t, r, b), Rect(0, 0, outW, outH), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        val file = File(context.cacheDir, "crop_${UUID.randomUUID()}.jpg")
+        FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+        return Uri.fromFile(file)
     }
 }

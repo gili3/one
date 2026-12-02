@@ -113,14 +113,12 @@ service cloud.firestore {
         && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
         && request.resource.data.createdAt == request.time
         && validPlaceBody(request.resource.data);
+      // Diff-based: only the fields actually being changed are checked, so older documents (legacy or extra fields,
+      // or a missing rating field) can still be edited. Ratings/createdAt can never be touched by clients.
       allow update: if hasPerm('places.write')
-        && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'status', 'featured',
-                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
-        && request.resource.data.ratingAvg == resource.data.ratingAvg
-        && request.resource.data.ratingCount == resource.data.ratingCount
-        && request.resource.data.ratingDist == resource.data.ratingDist
-        && request.resource.data.createdAt == resource.data.createdAt
+        && changedKeys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
+                                  'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'status', 'featured',
+                                  'updatedAt', 'lastModifiedBy'])
         && validPlaceBody(request.resource.data);
       allow delete: if hasPerm('places.delete');
     }

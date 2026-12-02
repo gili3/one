@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -120,12 +123,45 @@ fun PlaceFormScreen(
     var newLogo by remember { mutableStateOf<Uri?>(null) }
     var newCover by remember { mutableStateOf<Uri?>(null) }
 
-    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) newLogo = uri }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) newCover = uri }
+    // Every picked image goes through the crop dialog first (logo / cover) or a crop queue (gallery).
+    var cropLogoSrc by remember { mutableStateOf<Uri?>(null) }
+    var cropCoverSrc by remember { mutableStateOf<Uri?>(null) }
+    var galleryQueue by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var galleryTotal by remember { mutableStateOf(0) }
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) cropLogoSrc = uri }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) cropCoverSrc = uri }
     val imageOnly = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris ->
-        picked = (picked + uris).distinct().take(5)
+        // Rules cap the official gallery at 10 photos in total (kept + new).
+        val room = minOf(5 - picked.size, 10 - kept.size - picked.size).coerceAtLeast(0)
+        val fresh = uris.filter { it !in picked }.take(room)
+        galleryQueue = fresh
+        galleryTotal = fresh.size
+    }
+
+    cropLogoSrc?.let { src ->
+        ImageCropDialog(
+            uri = src, preset = CropPreset.LOGO, title = stringResource(R.string.crop_logo_title),
+            onDone = { newLogo = it; cropLogoSrc = null },
+            onCancel = { cropLogoSrc = null },
+        )
+    }
+    cropCoverSrc?.let { src ->
+        ImageCropDialog(
+            uri = src, preset = CropPreset.COVER, title = stringResource(R.string.crop_cover_title),
+            onDone = { newCover = it; cropCoverSrc = null },
+            onCancel = { cropCoverSrc = null },
+        )
+    }
+    galleryQueue.firstOrNull()?.let { src ->
+        ImageCropDialog(
+            uri = src, preset = CropPreset.GALLERY,
+            title = stringResource(R.string.crop_gallery_title, galleryTotal - galleryQueue.size + 1, galleryTotal),
+            onDone = { picked = (picked + it).take(5); galleryQueue = galleryQueue.drop(1) },
+            onUseOriginal = { picked = (picked + src).distinct().take(5); galleryQueue = galleryQueue.drop(1) },
+            onCancel = { galleryQueue = galleryQueue.drop(1) },
+        )
     }
 
     Column(
@@ -176,18 +212,23 @@ fun PlaceFormScreen(
         Text(stringResource(R.string.official_images_hint), style = MaterialTheme.typography.bodySmall)
         OfficialImageRow(
             label = stringResource(R.string.f_logo), shown = newLogo?.toString() ?: logoUrl.ifBlank { null },
+            preset = CropPreset.LOGO,
             onPick = { logoPicker.launch(imageOnly) },
             onRemove = { newLogo = null; logoUrl = "" },
         )
         OfficialImageRow(
             label = stringResource(R.string.f_cover), shown = newCover?.toString() ?: coverUrl.ifBlank { null },
+            preset = CropPreset.COVER,
             onPick = { coverPicker.launch(imageOnly) },
             onRemove = { newCover = null; coverUrl = "" },
         )
         Text(stringResource(R.string.f_gallery))
         kept.forEach { url ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.width(96.dp).height(72.dp))
+                AsyncImage(
+                    model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.width(110.dp).aspectRatio(CropPreset.GALLERY.aspect).clip(MaterialTheme.shapes.small),
+                )
                 TextButton(onClick = { kept = kept - url }) { Text(stringResource(R.string.btn_remove)) }
             }
         }
@@ -216,10 +257,15 @@ fun PlaceFormScreen(
 }
 
 @Composable
-private fun OfficialImageRow(label: String, shown: String?, onPick: () -> Unit, onRemove: () -> Unit) {
+private fun OfficialImageRow(label: String, shown: String?, preset: CropPreset, onPick: () -> Unit, onRemove: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (shown != null) {
-            AsyncImage(model = shown, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.width(96.dp).height(72.dp))
+            // Preview in the same shape/ratio the visitors will see (round logo, 9:5 cover).
+            val shape = if (preset.circle) CircleShape else MaterialTheme.shapes.small
+            AsyncImage(
+                model = shown, contentDescription = label, contentScale = ContentScale.Crop,
+                modifier = Modifier.width(if (preset.circle) 72.dp else 144.dp).aspectRatio(preset.aspect).clip(shape),
+            )
         }
         Column(Modifier.weight(1f)) {
             Text(label)

@@ -118,4 +118,11 @@
     <string name="role_event_manager">مدير فعاليات</string>
     <string name="role_unknown">دور غير معروف</string>
     <string name="staff_not_found">لا يوجد حساب بهذا البريد</string>
+    <string name="crop_logo_title">قص الشعار (دائري)</string>
+    <string name="crop_cover_title">قص صورة الغلاف</string>
+    <string name="crop_gallery_title">قص صورة المعرض %1$d من %2$d</string>
+    <string name="crop_hint">حرّك الصورة بإصبعك وكبّرها بإصبعين؛ المحدَّد هو ما سيظهر للزوار</string>
+    <string name="crop_confirm">اعتماد القص</string>
+    <string name="crop_skip">بدون قص</string>
+    <string name="crop_failed">تعذّر تجهيز الصورة، جرّب صورة أخرى</string>
 </resources>
