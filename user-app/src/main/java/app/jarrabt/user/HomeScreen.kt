@@ -1,9 +1,5 @@
 package app.jarrabt.user
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,20 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.Event
 import app.jarrabt.data.formatEventStart
 import coil3.compose.AsyncImage
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import java.util.Locale
 import java.util.TimeZone
 
@@ -68,28 +60,9 @@ fun HomeScreen(
     vm: HomeViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val client = remember { LocationServices.getFusedLocationProviderClient(context) }
-
-    fun hasPermission() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-
-    fun locate() {
-        try {
-            client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
-                .addOnSuccessListener { loc -> if (loc != null) vm.setLocation(loc.latitude, loc.longitude) }
-        } catch (_: SecurityException) { /* permission revoked meanwhile: the "allow" card stays */ }
-    }
-
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r.values.any { it }) locate()
-    }
-    fun askLocation() {
-        if (hasPermission()) locate()
-        else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-    }
+    val location = rememberLocationRequester(onLocation = vm::setLocation)
     // Already allowed earlier: fetch silently. Never prompts on its own; the user taps the card for that.
-    LaunchedEffect(Unit) { if (ui.nearby == null && hasPermission()) locate() }
+    LaunchedEffect(Unit) { if (ui.nearby == null) location.locateIfAllowed() }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -112,7 +85,7 @@ fun HomeScreen(
                     Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
                 }
-                nearby == null -> NeedLocationCard(onAllow = ::askLocation)
+                nearby == null -> NeedLocationCard(onAllow = location.ask)
                 nearby.isEmpty() -> Text(stringResource(R.string.home_nearby_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(nearby, key = { it.place.id }) { n ->
@@ -157,7 +130,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun distanceText(meters: Double): String =
+internal fun distanceText(meters: Double): String =
     if (meters < 1000) stringResource(R.string.home_dist_m, (Math.round(meters / 10.0) * 10).toInt())
     else stringResource(R.string.home_dist_km, String.format(Locale.US, "%.1f", meters / 1000.0))
 
@@ -204,7 +177,7 @@ private fun NeedLocationCard(onAllow: () -> Unit) {
 
 /** Upcoming-event row: cover (or the brand gradient with the first letter), title, start line, location. */
 @Composable
-private fun EventCard(event: Event, onClick: () -> Unit) {
+internal fun EventCard(event: Event, onClick: () -> Unit) {
     val whenText = remember(event.startsAtMillis) { formatEventStart(event.startsAtMillis, TimeZone.getDefault(), Locale.getDefault()) }
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

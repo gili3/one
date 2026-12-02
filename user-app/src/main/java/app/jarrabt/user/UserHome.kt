@@ -122,7 +122,7 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it })
-                1 -> DiscoverScreen(onOpen = { openPlace = it })
+                1 -> SearchScreen(onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
                 2 -> FeedScreen(session = session, onOpenPlace = { openPlace = it }, onOpenComments = { commentsFor = it })
                 3 -> MapScreen(onOpen = { openPlace = it })
                 else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {

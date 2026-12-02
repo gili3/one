@@ -133,4 +133,30 @@
     <string name="event_location">المكان: %1$s</string>
     <string name="event_view_place">عرض المكان: %1$s</string>
     <string name="reason_fake_event">فعالية وهمية</string>
+
+    <!-- Search tab (design page 2: بحث) -->
+    <string name="search_placeholder">مطاعم، مقاهي، فعاليات</string>
+    <string name="search_clear">مسح البحث</string>
+    <string name="search_chip_events">فعاليات</string>
+    <string name="search_open_now">مفتوح الآن</string>
+    <string name="search_nearest">الأقرب</string>
+    <string name="search_open_note">«مفتوح الآن» يعتمد على ساعات العمل المسجّلة؛ الأماكن التي لا تتوفر لها ساعات واضحة لا تظهر هنا</string>
+    <string name="search_open_until">مفتوح · حتى %1$s</string>
+    <string name="search_open_always">مفتوح · على مدار الساعة</string>
+    <string name="search_closed">مغلق الآن</string>
+    <plurals name="search_results">
+        <item quantity="zero">لا نتائج</item>
+        <item quantity="one">نتيجة واحدة</item>
+        <item quantity="two">نتيجتان</item>
+        <item quantity="few">%1$d نتائج</item>
+        <item quantity="many">%1$d نتيجة</item>
+        <item quantity="other">%1$d نتيجة</item>
+    </plurals>
+    <string name="search_none">لا توجد نتائج مطابقة</string>
+    <string name="search_none_hint">جرّب كلمات أخرى أو خفّف الفلاتر</string>
+    <string name="search_events_none">لا توجد فعاليات قادمة مطابقة</string>
+    <string name="search_reset">مسح البحث والفلاتر</string>
+    <string name="search_events_header">فعاليات قادمة مطابقة</string>
+    <string name="search_places_header">أماكن</string>
+    <string name="search_location_failed">تعذّر تحديد موقعك. فعّل الموقع وامنح التطبيق الإذن ثم أعد المحاولة</string>
 </resources>
