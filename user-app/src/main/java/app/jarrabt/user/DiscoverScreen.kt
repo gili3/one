@@ -1,5 +1,6 @@
 package app.jarrabt.user
 
+import androidx.compose.foundation.layout.fillMaxSize
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
