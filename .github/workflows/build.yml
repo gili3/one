@@ -13,18 +13,6 @@ on:
         type: choice
         options: [apk + aab, apk, aab]
         default: apk + aab
-      user_app_id:
-        description: "userAppId (optional, overrides gradle.properties)"
-        required: false
-        default: ''
-      admin_app_id:
-        description: "adminAppId (optional, overrides gradle.properties)"
-        required: false
-        default: ''
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
@@ -75,10 +63,7 @@ jobs:
             "apk")       TASKS=":${{ matrix.app }}:assembleRelease" ;;
             "aab")       TASKS=":${{ matrix.app }}:bundleRelease" ;;
           esac
-          ARGS=""
-          [ -n "${{ inputs.user_app_id }}" ]  && ARGS="$ARGS -PuserAppId=${{ inputs.user_app_id }}"
-          [ -n "${{ inputs.admin_app_id }}" ] && ARGS="$ARGS -PadminAppId=${{ inputs.admin_app_id }}"
-          gradle $TASKS $ARGS --stacktrace
+          gradle $TASKS --stacktrace
 
       - uses: actions/upload-artifact@v5
         with:
@@ -87,4 +72,3 @@ jobs:
           path: |
             ${{ matrix.app }}/build/outputs/bundle/release/*.aab
             ${{ matrix.app }}/build/outputs/apk/release/*.apk
-            ${{ matrix.app }}/build/outputs/mapping/release/mapping.txt
