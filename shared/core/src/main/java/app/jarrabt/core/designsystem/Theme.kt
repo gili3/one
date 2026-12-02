@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +34,14 @@ private val LightColors = lightColorScheme(
     surface = JarrabtColors.SoftIvory,
     onSurface = JarrabtColors.DarkCharcoal,
     surfaceVariant = JarrabtColors.PaleMint,
-    onSurfaceVariant = JarrabtColors.DarkCharcoal,
+    onSurfaceVariant = Color(0xFF4A5A60),
+    outline = Color(0xFF9DB5B2),
+    outlineVariant = JarrabtColors.PaleMint,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White,
 )
 
 private val DarkColors = darkColorScheme(
@@ -55,9 +63,9 @@ private val DarkColors = darkColorScheme(
 )
 
 private val JarrabtShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )

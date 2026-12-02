@@ -6,7 +6,7 @@ on:
       upgrade_npm:
         description: Upgrade all npm packages to latest before testing
         type: boolean
-        default: true
+        default: false
       deploy:
         description: Deploy rules + indexes + functions + hosting if everything passes
         type: boolean
@@ -29,7 +29,7 @@ jobs:
       - name: Unit tests + lint + R8 release check (both apps)
         run: >
           gradle
-          :shared:core:testDebugUnitTest :shared:data:testDebugUnitTest :shared:auth:testDebugUnitTest
+          :shared:core:testDebugUnitTest :shared:data:testDebugUnitTest :shared:auth:testDebugUnitTest :shared:maps:testDebugUnitTest
           :user-app:testDebugUnitTest :admin-app:testDebugUnitTest
           :user-app:assembleRelease :admin-app:assembleRelease
           -PuserAppId=ci.test.user -PadminAppId=ci.test.admin --stacktrace

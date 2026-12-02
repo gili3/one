@@ -221,3 +221,9 @@ test('staff cannot forge place ratings on update either', async () => {
   await assertFails(updateDoc(doc(db, 'places/p1'), { ratingAvg: 5, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
   await assertFails(updateDoc(doc(db, 'places/p1'), { ratingDist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 99 }, updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' }));
 });
+
+test('users: any signed-in account can read one profile but cannot list all profiles', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u2')));
+  await assertFails(getDocs(collection(as('u1'), 'users')));
+  await assertSucceeds(getDocs(collection(staff([]), 'users')));
+});

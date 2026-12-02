@@ -37,3 +37,8 @@ Firebase tests ← Deploy Firebase ← سجّل دخولاً بحسابك من �
 - Google Cloud Console ← APIs & Services ← فعّل **Maps SDK for Android** ← Credentials ← Create API key.
 - قيّد المفتاح: Android apps ← package `userAppId` + بصمة SHA-1 أعلاه. وقيّد الـ API على Maps SDK for Android فقط.
 - التكلفة: Maps SDK for Android (تحميل الخرائط الديناميكية) مجاني بلا حد حالياً، لكن راجع تسعير Google قبل الإطلاق.
+
+## مفتاح الخرائط في تطبيق الإدارة
+- تطبيق Manage يستعمل الخريطة الآن لتحديد موقع المكان (بدل كتابة خط الطول والعرض)، ويقرأ نفس السر `MAPS_API_KEY`.
+- في Google Cloud ← Credentials: أضف لقيد المفتاح تطبيق Android ثانياً: package `adminAppId` + نفس بصمة SHA-1 (أو أنشئ مفتاحاً ثانياً للإدارة).
+- بلا مفتاح يُبنى التطبيق وتظهر الخريطة رمادية ولا يمكن اختيار الموقع.

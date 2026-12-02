@@ -1,5 +1,15 @@
 package app.jarrabt.user
 
+import app.jarrabt.core.designsystem.IconLabel
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.foundation.layout.size
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -95,16 +105,16 @@ fun PlaceDetailScreen(
                         catch (e: ActivityNotFoundException) {
                             Toast.makeText(context, R.string.err_no_map_app, Toast.LENGTH_SHORT).show()
                         }
-                    }) { Text(stringResource(R.string.btn_open_maps)) }
+                    }) { IconLabel(Icons.Filled.Directions, stringResource(R.string.btn_open_maps)) }
                     if (place.phone.isNotBlank()) {
                         OutlinedButton(onClick = {
                             try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${place.phone}"))) }
                             catch (e: ActivityNotFoundException) { /* no dialer */ }
-                        }) { Text(stringResource(R.string.btn_call)) }
+                        }) { IconLabel(Icons.Outlined.Call, stringResource(R.string.btn_call)) }
                     }
                 }
                 OutlinedButton(onClick = vm::toggleSaved, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (ui.saved) R.string.btn_unsave_place else R.string.btn_save_place))
+                    IconLabel(if (ui.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, stringResource(if (ui.saved) R.string.btn_unsave_place else R.string.btn_save_place))
                 }
                 ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 ExperiencesSection(ui, session, onOpenComments, onWriteExperience, vm::loadMoreExperiences, vm::reloadExperiences)
@@ -123,7 +133,7 @@ private fun ExperiencesSection(
         val mine = ui.mine
         when {
             session.isGuest -> Text(stringResource(R.string.exp_guest_cant_write), style = MaterialTheme.typography.bodySmall)
-            mine == null -> Button(onClick = onWrite, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.exp_write)) }
+            mine == null -> Button(onClick = onWrite, modifier = Modifier.fillMaxWidth()) { IconLabel(Icons.Filled.Add, stringResource(R.string.exp_write)) }
             else -> androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(R.string.exp_mine), style = MaterialTheme.typography.titleSmall)
@@ -191,7 +201,11 @@ private fun ExperienceFooter(e: app.jarrabt.data.Experience, session: AuthState.
     }
     val l by like.ui.collectAsStateWithLifecycle()
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = like::toggle) { Text("${if (l.liked) "♥" else "♡"} ${(e.likeCount + l.delta).coerceAtLeast(0)}") }
+        TextButton(onClick = like::toggle) {
+            androidx.compose.material3.Icon(if (l.liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+            Text("${(e.likeCount + l.delta).coerceAtLeast(0)}")
+        }
         TextButton(onClick = onComments) { Text(stringResource(R.string.comments_count, e.commentCount.toInt())) }
         SafetyMenu("experience", e.id, e.userId, session)
     }

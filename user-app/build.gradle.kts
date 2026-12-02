@@ -25,7 +25,7 @@ android {
         applicationId = appIdValue
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1 // Play needs a higher code on every upload
         versionName = "0.1.0"
         manifestPlaceholders["MAPS_API_KEY"] = mapsKey
     }

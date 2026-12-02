@@ -53,3 +53,9 @@ Phase 2 مكتوب: وحدة `shared/auth` (دخول Google والبريد، ت�
 - **Manage:** تبويب المراجعة له ثلاث قوائم (قيد المراجعة/منشورة/مخفية) عبر `moderateExperience`؛ تبويب «النظام» فيه سجل العمليات (`audit.read`) وإدارة الأدوار (Super Admin فقط). البحث عن مستخدم لمنحه دوراً يتم بالبريد عبر Function `lookupUserByEmail`.
 - **App Check:** `AppCheckInstaller` في مجلدي `src/debug` و`src/release` لكل تطبيق (debug provider / Play Integrity) ويُستدعى من `Application.onCreate`.
 - **الخصوصية:** صفحتا `/privacy` و`/delete-account` في `firebase/hosting/public` تُنشران بـ workflow `Deploy Firebase Hosting` (منفصل عن النشر الرئيسي).
+
+## تحديث: اختيار الموقع بالخريطة
+- وحدة جديدة `shared/maps` فيها `LocationPickerField`: معاينة صغيرة للموقع + شاشة خريطة كاملة (دبوس ثابت في المنتصف، تحريك أو ضغط ثم «تأكيد»). الإحداثيات تأتي من الخريطة ولا تُكتب يدوياً.
+- نموذج المكان في Manage يستعملها بدل حقلي lat/lng. القيمة (0,0) المخزّنة تُعامل كـ«غير محدد».
+- التحقق (النطاق + Geohash) في `AdminViewModel`/`AdminRepository` كما هو دون تغيير.
+- منتقي الموقع يدعم أيضاً: بحث بالاسم/العنوان (Android Geocoder، بلا مفتاح ولا تكلفة) وزر «موقعي الحالي» (إذن الموقع يُطلب وقت الاستعمال فقط).

@@ -1,5 +1,9 @@
 package app.jarrabt.user
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,9 +60,10 @@ import java.util.Date
 fun Stars(rating: Int, size: Int = 28, onChange: ((Int) -> Unit)? = null) {
     Row {
         (1..5).forEach { i ->
-            Text(
-                if (i <= rating) "★" else "☆", fontSize = size.sp, color = MaterialTheme.colorScheme.primary,
-                modifier = if (onChange != null) Modifier.clickable { onChange(i) }.padding(horizontal = 2.dp) else Modifier,
+            androidx.compose.material3.Icon(
+                if (i <= rating) Icons.Filled.Star else Icons.Outlined.StarBorder, contentDescription = null,
+                tint = androidx.compose.ui.graphics.Color(0xFF9A6700),
+                modifier = (if (onChange != null) Modifier.clickable { onChange(i) }.padding(horizontal = 2.dp) else Modifier).size(size.dp),
             )
         }
     }
@@ -169,9 +174,9 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
 private fun PhotoThumb(model: Any, onRemove: () -> Unit) {
     Box {
         AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp))
-        Text(
-            "✕", color = MaterialTheme.colorScheme.error, fontSize = 18.sp,
-            modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onRemove).padding(6.dp),
+        androidx.compose.material3.Icon(
+            Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onRemove).padding(6.dp).size(24.dp),
         )
     }
 }

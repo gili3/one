@@ -39,6 +39,7 @@ class DiscoverViewModel(private val repo: PlacesRepository) : ViewModel() {
 
     private var cursor: DocumentSnapshot? = null
     private var searchJob: Job? = null
+    private var loadJob: Job? = null // stale responses (old city/category/query) must never be appended to the new list
 
     init { loadMeta() }
 
@@ -69,6 +70,7 @@ class DiscoverViewModel(private val repo: PlacesRepository) : ViewModel() {
     }
 
     fun refresh() {
+        loadJob?.cancel()
         cursor = null
         _ui.update { it.copy(places = emptyList(), endReached = false, loading = false) }
         loadMore()
@@ -77,7 +79,7 @@ class DiscoverViewModel(private val repo: PlacesRepository) : ViewModel() {
     fun loadMore() {
         val s = _ui.value
         if (s.loading || s.endReached) return
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _ui.update { it.copy(loading = true, error = null) }
             try {
                 if (s.query.isNotBlank()) {

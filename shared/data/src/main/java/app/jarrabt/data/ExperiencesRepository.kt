@@ -68,7 +68,7 @@ class ExperiencesRepository(
         val all = coroutineScope {
             cells.map { cell ->
                 async {
-                    col.whereEqualTo("status", "approved").orderBy("geohash")
+                    col.whereEqualTo("status", "approved").orderBy("geohash").orderBy("createdAt", Query.Direction.DESCENDING)
                         .startAt(cell).endAt(cell + "\uf8ff").limit(50)
                         .get().await().documents.mapNotNull { it.toExperience() }
                 }

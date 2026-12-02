@@ -1,5 +1,19 @@
 package app.jarrabt.auth
 
+import app.jarrabt.core.designsystem.IconLabel
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -111,6 +125,7 @@ fun AuthScreen(
             value = email, onValueChange = { email = it }, singleLine = true, enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             label = { Text(stringResource(R.string.field_email)) }, modifier = Modifier.fillMaxWidth(),
+            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -118,6 +133,7 @@ fun AuthScreen(
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             label = { Text(stringResource(R.string.field_password)) }, modifier = Modifier.fillMaxWidth(),
+            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         )
         Spacer(Modifier.height(12.dp))
         Messages(ui)
@@ -125,20 +141,20 @@ fun AuthScreen(
         Button(
             onClick = { if (signup) onSignUp(name, email, password) else onSignIn(email, password) },
             enabled = enabled, modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(if (signup) R.string.btn_signup else R.string.btn_signin)) }
+        ) { IconLabel(if (signup) Icons.Filled.PersonAdd else Icons.AutoMirrored.Filled.Login, stringResource(if (signup) R.string.btn_signup else R.string.btn_signin)) }
 
         if (!signup) {
             TextButton(onClick = { onReset(email) }, enabled = enabled) { Text(stringResource(R.string.btn_forgot)) }
         }
         Text(stringResource(R.string.or_divider), modifier = Modifier.padding(vertical = 4.dp))
         OutlinedButton(onClick = onGoogle, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.btn_google))
+            IconLabel(Icons.Outlined.AccountCircle, stringResource(R.string.btn_google))
         }
         TextButton(onClick = { signup = !signup }, enabled = enabled) {
             Text(stringResource(if (signup) R.string.switch_to_signin else R.string.switch_to_signup))
         }
         if (allowGuest) {
-            TextButton(onClick = onGuest, enabled = enabled) { Text(stringResource(R.string.btn_guest)) }
+            TextButton(onClick = onGuest, enabled = enabled) { IconLabel(Icons.Outlined.Person, stringResource(R.string.btn_guest)) }
         }
     }
 }
@@ -209,13 +225,15 @@ fun AccountScreen(session: AuthState.SignedIn, vm: AuthViewModel, showAdminInfo:
         Messages(ui)
         Busy(ui)
         Button(onClick = { vm.saveProfile(session.uid, name, bio) }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.btn_save))
+            IconLabel(Icons.Filled.Check, stringResource(R.string.btn_save))
         }
         OutlinedButton(onClick = { vm.signOut() }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.btn_signout))
+            IconLabel(Icons.AutoMirrored.Filled.Logout, stringResource(R.string.btn_signout))
         }
         if (!session.isAdmin) {
             TextButton(onClick = { confirmDelete = true }, enabled = !ui.busy) {
+                Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.btn_delete_account), color = MaterialTheme.colorScheme.error)
             }
         }

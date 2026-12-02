@@ -1,5 +1,7 @@
 package app.jarrabt.user
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,7 +62,7 @@ fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Un
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = ui.star == null, onClick = { vm.selectStar(null) }, label = { Text(stringResource(R.string.chip_all)) })
                 (5 downTo 1).forEach { s ->
-                    FilterChip(selected = ui.star == s, onClick = { vm.selectStar(s) }, label = { Text("$s ★") })
+                    FilterChip(selected = ui.star == s, onClick = { vm.selectStar(s) }, label = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("$s"); androidx.compose.material3.Icon(Icons.Filled.Star, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF9A6700), modifier = Modifier.size(14.dp)) } })
                 }
             }
         }
@@ -109,7 +112,7 @@ private fun Histogram(place: Place, selected: Int?, onSelect: (Int?) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(onClick = { onSelect(if (selected == bar.star) null else bar.star) }, modifier = Modifier.width(56.dp)) {
-                    Text("${bar.star} ★", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("${bar.star}", style = MaterialTheme.typography.bodySmall); androidx.compose.material3.Icon(Icons.Filled.Star, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF9A6700), modifier = Modifier.size(14.dp)) }
                 }
                 Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
                     if (bar.fraction > 0f) {

@@ -16,6 +16,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,9 +47,14 @@ class AuthRepository(
 
     @Volatile
     private var pendingName: String? = null
+    private var authJob: Job? = null
 
     init {
-        auth.addAuthStateListener { fb -> scope.launch { _state.value = compute(fb.currentUser) } }
+        // Only the latest auth change may publish state (a slow compute() for a previous user must not overwrite a newer one).
+        auth.addAuthStateListener { fb ->
+            authJob?.cancel()
+            authJob = scope.launch { _state.value = compute(fb.currentUser) }
+        }
     }
 
     private suspend fun compute(user: FirebaseUser?): AuthState {

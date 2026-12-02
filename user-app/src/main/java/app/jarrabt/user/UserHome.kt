@@ -1,5 +1,19 @@
 package app.jarrabt.user
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,19 +88,19 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Text("🧭") }, label = { Text(stringResource(R.string.tab_discover)) },
+                    icon = { Icon(if (tab == 0) Icons.Filled.Explore else Icons.Outlined.Explore, contentDescription = null) }, label = { Text(stringResource(R.string.tab_discover)) },
                 )
                 NavigationBarItem(
                     selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Text("📝") }, label = { Text(stringResource(R.string.tab_feed)) },
+                    icon = { Icon(if (tab == 1) Icons.Filled.RateReview else Icons.Outlined.RateReview, contentDescription = null) }, label = { Text(stringResource(R.string.tab_feed)) },
                 )
                 NavigationBarItem(
                     selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Text("🗺️") }, label = { Text(stringResource(R.string.tab_map)) },
+                    icon = { Icon(if (tab == 2) Icons.Filled.Map else Icons.Outlined.Map, contentDescription = null) }, label = { Text(stringResource(R.string.tab_map)) },
                 )
                 NavigationBarItem(
                     selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Text("👤") }, label = { Text(stringResource(R.string.tab_account)) },
+                    icon = { Icon(if (tab == 3) Icons.Filled.Person else Icons.Outlined.Person, contentDescription = null) }, label = { Text(stringResource(R.string.tab_account)) },
                 )
             }
         },
@@ -98,8 +112,18 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
                 2 -> MapScreen(onOpen = { openPlace = it })
                 else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     if (!session.isGuest) {
-                        androidx.compose.material3.TextButton(onClick = { savedOpen = true }) { Text(stringResource(R.string.saved_title)) }
-                        androidx.compose.material3.TextButton(onClick = { blockedOpen = true }) { Text(stringResource(R.string.blocked_title)) }
+                        androidx.compose.material3.ListItem(
+                            modifier = Modifier.clickable { savedOpen = true },
+                            leadingContent = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.saved_title)) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        )
+                        androidx.compose.material3.ListItem(
+                            modifier = Modifier.clickable { blockedOpen = true },
+                            leadingContent = { Icon(Icons.Outlined.Block, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.blocked_title)) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        )
                     }
                     Box(Modifier.weight(1f)) { AccountScreen(session = session, vm = authVm) }
                 }

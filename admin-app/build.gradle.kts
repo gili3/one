@@ -14,6 +14,8 @@ if (file("google-services.json").exists()) {
 
 val appIdValue = providers.gradleProperty("adminAppId").get()
 val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+// Maps key comes from env (CI secret) or -PMAPS_API_KEY; never committed. Used by the place location picker.
+val mapsKey: String = System.getenv("MAPS_API_KEY") ?: providers.gradleProperty("MAPS_API_KEY").orElse("").get()
 
 android {
     namespace = "app.jarrabt.admin"
@@ -23,8 +25,9 @@ android {
         applicationId = appIdValue
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1 // Play needs a higher code on every upload
         versionName = "0.1.0"
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
     }
 
     signingConfigs {
@@ -84,6 +87,7 @@ dependencies {
     implementation(project(":shared:core"))
     implementation(project(":shared:auth"))
     implementation(project(":shared:data"))
+    implementation(project(":shared:maps"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loc_label">موقع المكان</string>
+    <string name="loc_pick">تحديد الموقع على الخريطة</string>
+    <string name="loc_change">تغيير الموقع</string>
+    <string name="loc_unset">لم يُحدَّد الموقع بعد</string>
+    <string name="loc_hint">حرّك الخريطة أو اضغط عليها ليكون الدبوس على المكان، ثم أكّد.</string>
+    <string name="loc_confirm">تأكيد الموقع</string>
+    <string name="loc_close">إغلاق</string>
+    <string name="loc_pin">دبوس الموقع</string>
+    <string name="loc_search_hint">ابحث عن اسم أو عنوان</string>
+    <string name="loc_search">بحث</string>
+    <string name="loc_no_results">لا توجد نتائج</string>
+    <string name="loc_search_failed">تعذّر البحث، تحقق من الاتصال</string>
+    <string name="loc_my_location">موقعي الحالي</string>
+    <string name="loc_no_gps">تعذّر تحديد موقعك الحالي</string>
+    <string name="loc_zoom_in">قرّب الخريطة أكثر لتحديد المكان بدقة</string>
+</resources>

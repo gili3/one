@@ -20,6 +20,12 @@ export const deleteMyAccount = onCall({ region: REGION, timeoutSeconds: 300, mem
   if (req.auth?.token?.admin === true) {
     throw new HttpsError('failed-precondition', 'Staff accounts must be demoted before deletion.');
   }
+  // Others' comments/likes on this user's experiences would be orphaned once the experiences are gone.
+  const own = await db.collection('experiences').where('userId', '==', uid).select().get();
+  for (const e of own.docs) {
+    await deleteQuery(db.collection('comments').where('experienceId', '==', e.id));
+    await deleteQuery(db.collection('likes').where('experienceId', '==', e.id));
+  }
   await deleteQuery(db.collection('experiences').where('userId', '==', uid));
   await deleteQuery(db.collection('comments').where('userId', '==', uid));
   await deleteQuery(db.collection('likes').where('userId', '==', uid));

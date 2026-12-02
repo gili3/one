@@ -21,7 +21,8 @@ service cloud.firestore {
 
     // ---------- users ----------
     match /users/{uid} {
-      allow read: if signedIn();
+      allow get: if signedIn();
+      allow list: if isStaff(); // no bulk enumeration of profiles by regular/guest accounts
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(['displayName', 'photoUrl', 'bio', 'cityId', 'status', 'createdAt'])
         && request.resource.data.keys().hasAll(['displayName', 'status', 'createdAt'])

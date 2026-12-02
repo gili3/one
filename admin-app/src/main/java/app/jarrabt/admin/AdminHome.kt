@@ -1,5 +1,20 @@
 package app.jarrabt.admin
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -25,6 +40,24 @@ import app.jarrabt.auth.AuthViewModel
 import app.jarrabt.data.Place
 
 private enum class Tab { MODERATION, REPORTS, PLACES, TAXONOMY, SYSTEM, ACCOUNT }
+
+private fun filledTabIcon(t: Tab): ImageVector = when (t) {
+    Tab.MODERATION -> Icons.Filled.VerifiedUser
+    Tab.REPORTS -> Icons.Filled.Flag
+    Tab.PLACES -> Icons.Filled.LocationOn
+    Tab.TAXONOMY -> Icons.Filled.Category
+    Tab.SYSTEM -> Icons.Filled.Settings
+    Tab.ACCOUNT -> Icons.Filled.Person
+}
+
+private fun outlinedTabIcon(t: Tab): ImageVector = when (t) {
+    Tab.MODERATION -> Icons.Outlined.VerifiedUser
+    Tab.REPORTS -> Icons.Outlined.Flag
+    Tab.PLACES -> Icons.Outlined.LocationOn
+    Tab.TAXONOMY -> Icons.Outlined.Category
+    Tab.SYSTEM -> Icons.Outlined.Settings
+    Tab.ACCOUNT -> Icons.Outlined.Person
+}
 
 @Composable
 fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewModel = viewModel()) {
@@ -63,7 +96,7 @@ fun AdminHome(session: AuthState.SignedIn, authVm: AuthViewModel, vm: AdminViewM
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = current == t, onClick = { index = i },
-                        icon = { Text(when (t) { Tab.MODERATION -> "✅"; Tab.REPORTS -> "🚩"; Tab.PLACES -> "📍"; Tab.TAXONOMY -> "🗂️"; Tab.SYSTEM -> "⚙️"; Tab.ACCOUNT -> "👤" }) },
+                        icon = { Icon(if (current == t) filledTabIcon(t) else outlinedTabIcon(t), contentDescription = null) },
                         label = {
                             Text(stringResource(when (t) {
                                 Tab.MODERATION -> R.string.tab_moderation

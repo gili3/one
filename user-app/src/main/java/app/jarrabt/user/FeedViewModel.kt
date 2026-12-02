@@ -7,6 +7,7 @@ import app.jarrabt.data.Experience
 import app.jarrabt.data.ExperiencesRepository
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,11 +34,13 @@ class FeedViewModel(private val repo: ExperiencesRepository) : ViewModel() {
     val ui: StateFlow<FeedUi> = _ui.asStateFlow()
     private var cursor: DocumentSnapshot? = null
     private var lastLocation: Pair<Double, Double>? = null
+    private var loadJob: Job? = null // cancelled on mode change/refresh so old-mode results never leak into the new list
 
     init { loadMore() }
 
     fun selectMode(mode: FeedMode) {
         if (mode == _ui.value.mode && !_ui.value.needsLocation) return
+        loadJob?.cancel()
         cursor = null
         _ui.value = FeedUi(mode = mode, needsLocation = mode == FeedMode.NEARBY && lastLocation == null)
         when {
@@ -47,6 +50,7 @@ class FeedViewModel(private val repo: ExperiencesRepository) : ViewModel() {
     }
 
     fun refresh() {
+        loadJob?.cancel()
         cursor = null
         val m = _ui.value.mode
         _ui.value = FeedUi(mode = m, needsLocation = m == FeedMode.NEARBY && lastLocation == null)
@@ -56,7 +60,8 @@ class FeedViewModel(private val repo: ExperiencesRepository) : ViewModel() {
     /** Called when the user's position is known (or null/denied → keeps the "needs location" notice). */
     fun setLocation(lat: Double, lng: Double) {
         lastLocation = lat to lng
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _ui.update { it.copy(loading = true, needsLocation = false, error = null) }
             try {
                 val found = repo.nearby(lat, lng, FEED_NEARBY_RADIUS_M)
@@ -72,7 +77,7 @@ class FeedViewModel(private val repo: ExperiencesRepository) : ViewModel() {
     fun loadMore() {
         val s = _ui.value
         if (s.loading || s.endReached || s.mode == FeedMode.NEARBY) return
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _ui.update { it.copy(loading = true, error = null) }
             try {
                 val page = repo.feed(top = s.mode == FeedMode.TOP, cursor = cursor)

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlaceDraft
 import app.jarrabt.data.Taxon
+import app.jarrabt.maps.LocationPickerField
 import coil3.compose.AsyncImage
 
 @Composable
@@ -102,8 +103,10 @@ fun PlaceFormScreen(
     var address by rememberSaveable { mutableStateOf(initial?.address.orEmpty()) }
     var phone by rememberSaveable { mutableStateOf(initial?.phone.orEmpty()) }
     var hours by rememberSaveable { mutableStateOf(initial?.workingHours.orEmpty()) }
-    var latText by rememberSaveable { mutableStateOf(initial?.lat?.toString().orEmpty()) }
-    var lngText by rememberSaveable { mutableStateOf(initial?.lng?.toString().orEmpty()) }
+    // Location comes from the map picker. A stored (0, 0) means "never set" (the model's default), not a real place.
+    val hasInitialLocation = initial != null && !(initial.lat == 0.0 && initial.lng == 0.0)
+    var lat by rememberSaveable { mutableStateOf<Double?>(if (hasInitialLocation) initial?.lat else null) }
+    var lng by rememberSaveable { mutableStateOf<Double?>(if (hasInitialLocation) initial?.lng else null) }
     var categoryId by rememberSaveable { mutableStateOf(initial?.categoryId.orEmpty()) }
     var cityId by rememberSaveable { mutableStateOf(initial?.cityId.orEmpty()) }
     var status by rememberSaveable { mutableStateOf(initial?.status ?: "active") }
@@ -130,16 +133,10 @@ fun PlaceFormScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(hours, { hours = it }, label = { Text(stringResource(R.string.f_hours)) }, minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                latText, { latText = it }, label = { Text(stringResource(R.string.f_lat)) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                lngText, { lngText = it }, label = { Text(stringResource(R.string.f_lng)) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
-            )
-        }
+        LocationPickerField(
+            lat = lat, lng = lng, modifier = Modifier.fillMaxWidth(),
+            onPick = { la, lo -> lat = la; lng = lo },
+        )
 
         Text(stringResource(R.string.f_category))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,8 +180,8 @@ fun PlaceFormScreen(
                 val draft = PlaceDraft(
                     id = initial?.id, name = name, categoryId = categoryId, cityId = cityId,
                     description = description, address = address, phone = phone, workingHours = hours,
-                    lat = latText.trim().toDoubleOrNull() ?: Double.NaN,
-                    lng = lngText.trim().toDoubleOrNull() ?: Double.NaN,
+                    lat = lat ?: Double.NaN,
+                    lng = lng ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,
                 )
                 onSave(draft, picked)
