@@ -30,6 +30,7 @@ export const deleteMyAccount = onCall({ region: REGION, timeoutSeconds: 300, mem
   await deleteQuery(db.collection('comments').where('userId', '==', uid));
   await deleteQuery(db.collection('likes').where('userId', '==', uid));
   await deleteQuery(db.collection('reports').where('reporterId', '==', uid));
+  await deleteQuery(db.collection('placeSuggestions').where('userId', '==', uid)); // approved places stay: they are platform content now
   await db.recursiveDelete(db.doc(`users/${uid}`)); // includes savedPlaces/ and blocked/
   const bucket = getStorage().bucket();
   await bucket.deleteFiles({ prefix: `experiences/${uid}/` });

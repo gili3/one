@@ -97,6 +97,15 @@ fun AdminHome(
     // Events are only loaded for roles that may manage them (other roles would just get permission errors).
     LaunchedEffect(session.uid) { if (can("events.write")) eventsVm.reload() }
 
+    var suggestionsOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = suggestionsOpen) { suggestionsOpen = false }
+
+    if (suggestionsOpen) {
+        // An approval creates a place, so the places list is refreshed when it happens.
+        SuggestionsScreen(onClose = { suggestionsOpen = false }, onApproved = vm::reload)
+        return
+    }
+
     if (formOpen) {
         val initial: Place? = editingId?.let { id -> ui.places.firstOrNull { it.id == id } }
         PlaceFormScreen(
@@ -149,6 +158,7 @@ fun AdminHome(
                     ui = ui,
                     onAdd = { editingId = null; formOpen = true },
                     onEdit = { editingId = it.id; formOpen = true },
+                    onSuggestions = { suggestionsOpen = true },
                 )
                 Tab.EVENTS -> EventsTab(
                     ui = eventsUi,

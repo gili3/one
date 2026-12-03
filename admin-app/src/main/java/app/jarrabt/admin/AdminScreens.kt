@@ -74,12 +74,13 @@ private fun statusLabel(s: String): String = stringResource(
 // ---------------------------------------------------------------- places list
 
 @Composable
-fun PlacesTab(ui: AdminUi, onAdd: () -> Unit, onEdit: (Place) -> Unit) {
+fun PlacesTab(ui: AdminUi, onAdd: () -> Unit, onEdit: (Place) -> Unit, onSuggestions: () -> Unit) {
     val cityNames = ui.cities.associate { it.id to it.name }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.btn_add_place)) }
+                OutlinedButton(onClick = onSuggestions, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sugr_entry)) }
                 StatusLine(ui)
             }
         }

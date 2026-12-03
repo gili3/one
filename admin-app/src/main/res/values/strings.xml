@@ -167,4 +167,17 @@
     <string name="crop_confirm">اعتماد القص</string>
     <string name="crop_skip">بدون قص</string>
     <string name="crop_failed">تعذّر تجهيز الصورة، جرّب صورة أخرى</string>
+
+    <!-- Place suggestions (review) -->
+    <string name="sugr_entry">اقتراحات المستخدمين</string>
+    <string name="sugr_title">اقتراحات الأماكن</string>
+    <string name="sugr_filter_approved">مقبولة</string>
+    <string name="sugr_filter_rejected">مرفوضة</string>
+    <string name="sugr_meta">%1$s · %2$s · بواسطة %3$s</string>
+    <string name="sugr_open_map">الموقع على الخريطة</string>
+    <string name="sugr_reason_label">سبب الرفض (يراه صاحب الاقتراح)</string>
+    <string name="sugr_reason_shown">سبب الرفض: %1$s</string>
+    <string name="sugr_empty">لا توجد اقتراحات بانتظار المراجعة</string>
+    <string name="sugr_empty_other">لا توجد اقتراحات في هذه القائمة</string>
+    <string name="sugr_err_state">سبق البتّ في هذا الاقتراح أو حُذف تصنيفه/مدينته؛ حُدّثت القائمة</string>
 </resources>

@@ -217,6 +217,14 @@ service cloud.firestore {
       allow update, delete: if false; // resolveReport function
     }
 
+    // ---------- place suggestions (users propose a place; staff review) ----------
+    // Created ONLY by the `suggestPlace` Function (validation + per-user pending cap) and decided ONLY by `reviewPlaceSuggestion`.
+    // Clients read their own suggestions (the query must include userId == uid); staff with places.write read all.
+    match /placeSuggestions/{suggestionId} {
+      allow get, list: if signedIn() && (resource.data.userId == request.auth.uid || hasPerm('places.write'));
+      allow create, update, delete: if false;
+    }
+
     // ---------- events (staff-managed; regular users read published events only) ----------
     // Only staff with `events.write` can create/edit/delete. Users cannot write events, interests or counters.
     function validEventBody(d) {

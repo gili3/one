@@ -21,6 +21,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users/u1'), { displayName: 'سارة', status: 'active' });
     await setDoc(doc(db, 'users/u2'), { displayName: 'أحمد', status: 'active' });
     await setDoc(doc(db, 'experiences/p1_u2'), { userId: 'u2', placeId: 'p1', status: 'pending', rating: 4, text: 'جيد', photos: [], visitDate: Timestamp.now() });
+    await setDoc(doc(db, 'placeSuggestions/s1'), { userId: 'u1', userName: 'سارة', name: 'مطعم الجزيرة', status: 'pending', createdAt: Timestamp.now() });
+    await setDoc(doc(db, 'placeSuggestions/s2'), { userId: 'u2', userName: 'أحمد', name: 'مكتبة الشرق', status: 'pending', createdAt: Timestamp.now() });
     await setDoc(doc(db, 'experiences/p1_u3'), { userId: 'u3', placeId: 'p1', status: 'approved', rating: 4, text: 'ممتاز', photos: [], visitDate: Timestamp.now() });
   });
 });
@@ -358,4 +360,34 @@ test('events: a verified user can report an event (fake_event); the report canno
   const r = (over = {}) => ({ reporterId: 'u1', targetType: 'event', targetId: 'e1', reason: 'fake_event', status: 'new', createdAt: serverTimestamp(), ...over });
   await assertSucceeds(setDoc(doc(as('u1'), 'reports/r1'), r()));
   await assertFails(setDoc(doc(as('u1'), 'reports/r2'), r({ reporterId: 'u2' })));
+});
+
+// ---------- place suggestions: created/decided only by Functions; readable by the author and by staff with places.write ----------
+test('place suggestions: anonymous cannot read', async () => {
+  await assertFails(getDoc(doc(anon(), 'placeSuggestions/s1')));
+});
+test('place suggestions: the author reads own (get and filtered list), not someone else\'s', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'placeSuggestions/s1')));
+  await assertFails(getDoc(doc(as('u1'), 'placeSuggestions/s2')));
+  const own = await assertSucceeds(getDocs(query(collection(as('u1'), 'placeSuggestions'), where('userId', '==', 'u1'))));
+  assert.deepEqual(own.docs.map((d) => d.id), ['s1']);
+});
+test('place suggestions: an unfiltered list or another user\'s filter is refused for regular users', async () => {
+  await assertFails(getDocs(collection(as('u1'), 'placeSuggestions')));
+  await assertFails(getDocs(query(collection(as('u1'), 'placeSuggestions'), where('userId', '==', 'u2'))));
+});
+test('place suggestions: staff with places.write list the review queue; other staff cannot', async () => {
+  const q = (db) => getDocs(query(collection(db, 'placeSuggestions'), where('status', '==', 'pending')));
+  const all = await assertSucceeds(q(staff(['places.write'])));
+  assert.equal(all.size, 2);
+  await assertFails(q(staff(['experiences.moderate'])));
+  await assertSucceeds(q(as('super1', { admin: true, superAdmin: true })));
+});
+test('place suggestions: clients cannot create, edit, approve or delete (Functions only)', async () => {
+  const forged = { userId: 'u1', userName: 'سارة', name: 'مكان مزوّر', status: 'approved', createdAt: serverTimestamp() };
+  await assertFails(setDoc(doc(as('u1'), 'placeSuggestions/forged'), forged));
+  await assertFails(setDoc(doc(staff(['places.write']), 'placeSuggestions/forged'), forged));
+  await assertFails(updateDoc(doc(as('u1'), 'placeSuggestions/s1'), { status: 'approved' }));
+  await assertFails(updateDoc(doc(staff(['places.write']), 'placeSuggestions/s1'), { status: 'approved' }));
+  await assertFails(deleteDoc(doc(as('u1'), 'placeSuggestions/s1')));
 });

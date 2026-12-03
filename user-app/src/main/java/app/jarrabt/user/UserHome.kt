@@ -3,6 +3,8 @@ package app.jarrabt.user
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.AddLocationAlt
+import androidx.compose.material.icons.outlined.PinDrop
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -47,6 +49,23 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     BackHandler(enabled = blockedOpen) { blockedOpen = false }
     if (blockedOpen) {
         BlockedUsersScreen(session = session, onBack = { blockedOpen = false })
+        return
+    }
+    // Place suggestions: the form and the user's own list (the list takes precedence; back from it returns to the form).
+    var suggestOpen by rememberSaveable { mutableStateOf(false) }
+    var mineOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = mineOpen) { mineOpen = false }
+    BackHandler(enabled = suggestOpen && !mineOpen) { suggestOpen = false }
+    if (mineOpen) {
+        MySuggestionsScreen(
+            session = session, onBack = { mineOpen = false },
+            onSuggest = { mineOpen = false; suggestOpen = true },
+            onOpenPlace = { mineOpen = false; suggestOpen = false; openPlace = it },
+        )
+        return
+    }
+    if (suggestOpen) {
+        SuggestPlaceScreen(onBack = { suggestOpen = false }, onOpenMine = { mineOpen = true })
         return
     }
     var commentsFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -105,7 +124,10 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it })
-                1 -> SearchScreen(onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
+                1 -> SearchScreen(
+                    onOpen = { openPlace = it }, onOpenEvent = { openEvent = it },
+                    onSuggest = if (session.isGuest) null else ({ suggestOpen = true }),
+                )
                 2 -> MapScreen(onOpen = { openPlace = it })
                 3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it })
                 else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
@@ -114,6 +136,18 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
                             modifier = Modifier.clickable { blockedOpen = true },
                             leadingContent = { Icon(Icons.Outlined.Block, contentDescription = null) },
                             headlineContent = { Text(stringResource(R.string.blocked_title)) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        )
+                        androidx.compose.material3.ListItem(
+                            modifier = Modifier.clickable { suggestOpen = true },
+                            leadingContent = { Icon(Icons.Outlined.AddLocationAlt, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.sug_entry)) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        )
+                        androidx.compose.material3.ListItem(
+                            modifier = Modifier.clickable { mineOpen = true },
+                            leadingContent = { Icon(Icons.Outlined.PinDrop, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.sug_mine)) },
                             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                         )
                     }

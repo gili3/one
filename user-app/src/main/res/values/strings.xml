@@ -199,4 +199,40 @@
     <string name="tag_clean">نظيف</string>
     <string name="tag_good_value">سعر مناسب</string>
     <string name="tag_quiet">هادئ</string>
+
+    <!-- Place suggestions -->
+    <string name="sug_entry">اقترح مكاناً جديداً</string>
+    <string name="sug_mine">اقتراحاتي</string>
+    <string name="sug_title">اقتراح مكان جديد</string>
+    <string name="sug_intro">ساعدنا بإضافة مكان غير موجود. يراجعه فريقنا قبل ظهوره للجميع.</string>
+    <string name="sug_name">اسم المكان</string>
+    <string name="sug_category">التصنيف</string>
+    <string name="sug_city">المدينة</string>
+    <string name="sug_choose">اختر</string>
+    <string name="sug_address">العنوان (اختياري)</string>
+    <string name="sug_phone">الهاتف (اختياري)</string>
+    <string name="sug_desc">وصف مختصر (اختياري)</string>
+    <string name="sug_review_notice">يُراجَع الاقتراح قبل نشره، وتجد حالته في «اقتراحاتي».</string>
+    <string name="sug_submit">إرسال للمراجعة</string>
+    <string name="sug_sent_title">وصلنا اقتراحك</string>
+    <string name="sug_sent_body">سيراجعه فريقنا قريباً. إن قُبل يظهر المكان للجميع، وإن رُفض فستجد السبب في «اقتراحاتي».</string>
+    <string name="sug_another">اقتراح مكان آخر</string>
+    <string name="sug_issue_name">اكتب اسم المكان (حرفان على الأقل)</string>
+    <string name="sug_issue_category">اختر تصنيف المكان</string>
+    <string name="sug_issue_city">اختر المدينة</string>
+    <string name="sug_issue_location">حدّد موقع المكان على الخريطة</string>
+    <string name="sug_no_taxonomy">لا توجد تصنيفات أو مدن متاحة الآن، حاول لاحقاً</string>
+    <string name="sug_mine_empty">لم تقترح أي مكان بعد</string>
+    <string name="sug_status_pending">قيد المراجعة</string>
+    <string name="sug_status_approved">قُبل ونُشر</string>
+    <string name="sug_status_rejected">مرفوض</string>
+    <string name="sug_reject_reason">السبب: %1$s</string>
+    <string name="sug_view_place">عرض المكان</string>
+    <string name="search_suggest">لم تجد المكان؟ اقترحه علينا</string>
+    <string name="err_sug_guest">سجّل الدخول بحساب لاقتراح الأماكن</string>
+    <string name="err_sug_verify">أكّد بريدك الإلكتروني أولاً ثم أعد المحاولة</string>
+    <string name="err_sug_limit">لديك اقتراحات كثيرة قيد المراجعة؛ انتظر قرارها قبل إضافة المزيد</string>
+    <string name="err_sug_duplicate">اقترحت هذا المكان من قبل وهو قيد المراجعة</string>
+    <string name="err_sug_invalid">بيانات الاقتراح غير صالحة، راجع الحقول وأعد المحاولة</string>
+    <string name="err_sug_generic">تعذّر إرسال الاقتراح، تحقق من الاتصال وحاول مجدداً</string>
 </resources>

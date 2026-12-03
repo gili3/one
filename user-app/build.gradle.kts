@@ -87,6 +87,7 @@ dependencies {
     implementation(project(":shared:core"))
     implementation(project(":shared:auth"))
     implementation(project(":shared:data"))
+    implementation(project(":shared:maps")) // location picker for place suggestions
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)

@@ -61,7 +61,12 @@ import kotlinx.coroutines.delay
  * «فعاليات» for upcoming events, «مفتوح الآن», «الأعلى تقييماً» and «الأقرب» (needs location, asked only on tap).
  */
 @Composable
-fun SearchScreen(onOpen: (String) -> Unit, onOpenEvent: (String) -> Unit, vm: SearchViewModel = viewModel()) {
+fun SearchScreen(
+    onOpen: (String) -> Unit, onOpenEvent: (String) -> Unit,
+    /** Opens the "suggest a place" form; null for guests (they cannot write). */
+    onSuggest: (() -> Unit)? = null,
+    vm: SearchViewModel = viewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val resources = LocalContext.current.resources
@@ -203,6 +208,7 @@ fun SearchScreen(onOpen: (String) -> Unit, onOpenEvent: (String) -> Unit, vm: Se
                                 if (placesScope) {
                                     Text(stringResource(R.string.search_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                                     Text(stringResource(R.string.search_none_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                    if (onSuggest != null) Button(onClick = onSuggest) { Text(stringResource(R.string.search_suggest)) }
                                 } else {
                                     Text(stringResource(R.string.search_events_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                                 }
