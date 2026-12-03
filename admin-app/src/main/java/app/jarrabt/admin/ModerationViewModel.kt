@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Which experiences the tab lists; the value is the Firestore `status`. */
-enum class ModerationFilter(val status: String) { PENDING("pending"), PUBLISHED("approved"), HIDDEN("hidden") }
+enum class ModerationFilter(val status: String) { PENDING("pending"), PUBLISHED("approved"), REJECTED("rejected"), HIDDEN("hidden") }
 
 data class ModerationUi(
     val filter: ModerationFilter = ModerationFilter.PENDING,
@@ -60,7 +60,7 @@ class ModerationViewModel(private val repo: ModerationRepository) : ViewModel() 
     /** Takes a published experience down (it no longer counts in the place rating and leaves every feed). */
     fun hide(e: Experience, reason: String) { if (reason.isNotBlank()) decide(e, "hidden", reason.trim()) }
 
-    /** Puts a hidden experience back online. */
+    /** Puts a hidden or rejected experience back online (moderator changed their mind). */
     fun republish(e: Experience) = decide(e, "approved", "")
 
     private fun decide(e: Experience, decision: String, reason: String) {

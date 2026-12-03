@@ -190,4 +190,8 @@
     <string name="home_activity">آخر النشاطات</string>
     <string name="home_all_activity">عرض السجل</string>
     <string name="home_loading">جارٍ التحميل…</string>
+    <!-- Moderation page (page 9) -->
+    <string name="mod_title_rejected">مرفوضة (%1$d)</string>
+    <string name="mod_filter_rejected">مرفوضة</string>
+    <string name="mod_reason_shown">السبب: %1$s</string>
 </resources>

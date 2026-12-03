@@ -28,6 +28,8 @@ data class Experience(
     val createdAtMillis: Long,
     /** Quick tags (keys of [EXPERIENCE_TAG_KEYS]); unknown keys are dropped when read. */
     val tags: List<String> = emptyList(),
+    /** Moderator's reason for a rejected/hidden review (written by the `moderateExperience` function). */
+    val rejectReason: String = "",
 )
 
 /** What the author edits; everything else is derived from the place and the signed-in user. */
@@ -62,5 +64,6 @@ fun DocumentSnapshot.toExperience(): Experience? {
         commentCount = getLong("commentCount") ?: 0L,
         createdAtMillis = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
         tags = sanitizeExperienceTags((get("tags") as? List<*>)?.filterIsInstance<String>().orEmpty()),
+        rejectReason = getString("rejectReason").orEmpty(),
     )
 }

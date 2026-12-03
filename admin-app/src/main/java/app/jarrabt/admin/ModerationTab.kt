@@ -52,20 +52,22 @@ fun ModerationTab(vm: ModerationViewModel = viewModel()) {
                     when (ui.filter) {
                         ModerationFilter.PENDING -> stringResource(R.string.mod_title, ui.items.size)
                         ModerationFilter.PUBLISHED -> stringResource(R.string.mod_title_published, ui.items.size)
+                        ModerationFilter.REJECTED -> stringResource(R.string.mod_title_rejected, ui.items.size)
                         ModerationFilter.HIDDEN -> stringResource(R.string.mod_title_hidden, ui.items.size)
                     },
                     style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary,
                 )
                 OutlinedButton(onClick = vm::load, enabled = !ui.loading) { Text(stringResource(R.string.mod_refresh)) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModerationFilter.entries.forEach { f ->
+            LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ModerationFilter.entries) { f ->
                     FilterChip(
                         selected = ui.filter == f, onClick = { vm.select(f) },
                         label = {
                             Text(stringResource(when (f) {
                                 ModerationFilter.PENDING -> R.string.mod_filter_pending
                                 ModerationFilter.PUBLISHED -> R.string.mod_filter_published
+                                ModerationFilter.REJECTED -> R.string.mod_filter_rejected
                                 ModerationFilter.HIDDEN -> R.string.mod_filter_hidden
                             }))
                         },
@@ -83,6 +85,8 @@ fun ModerationTab(vm: ModerationViewModel = viewModel()) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (e.text.isNotBlank()) Text(e.text)
+                    if (e.rejectReason.isNotBlank() && ui.filter != ModerationFilter.PENDING && ui.filter != ModerationFilter.PUBLISHED)
+                        Text(stringResource(R.string.mod_reason_shown, e.rejectReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (e.photos.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(e.photos) { url ->
@@ -102,7 +106,7 @@ fun ModerationTab(vm: ModerationViewModel = viewModel()) {
                             }
                             ModerationFilter.PUBLISHED ->
                                 OutlinedButton(onClick = { hiding = e }, enabled = ui.busyId == null) { Text(stringResource(R.string.mod_hide)) }
-                            ModerationFilter.HIDDEN ->
+                            ModerationFilter.HIDDEN, ModerationFilter.REJECTED ->
                                 Button(onClick = { vm.republish(e) }, enabled = ui.busyId == null) { Text(stringResource(R.string.mod_republish)) }
                         }
                         if (busy) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)

@@ -4,12 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,10 +29,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,18 +45,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.auth.AccountScreen
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
+import app.jarrabt.core.designsystem.JarrabtColors
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.PROFILE_GRID_MAX
 import app.jarrabt.data.ProfilePhoto
@@ -62,8 +69,9 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * «حسابي» (design page 7): avatar, name, short bio, three numbers (تجارب · محفوظات · تقييمات), a 3-column grid of the user's
- * own experience photos, then «تعديل الملف» and «المستخدمون المحظورون». Place suggestions (earlier addition) stay reachable below.
+ * «حسابي» (design page 7): a teal gradient header with the title and the settings gear, the 104dp avatar overlapping it with a small
+ * «تغيير الصورة» button, name and bio, ONE card with three numbers (تجارب · محفوظات · تقييمات), a wide filled «تعديل الملف» button
+ * and the 3-column grid «صور تجاربي». No lists here: suggestions, blocked users, privacy, sign out and delete account live in the settings screen.
  * Guests get the sign-in prompt of [AccountScreen] instead.
  */
 @Composable
@@ -71,9 +79,7 @@ fun ProfileScreen(
     session: AuthState.SignedIn,
     authVm: AuthViewModel,
     onEdit: () -> Unit,
-    onBlocked: () -> Unit,
-    onSuggest: () -> Unit,
-    onMine: () -> Unit,
+    onSettings: () -> Unit,
     onOpenPlace: (String) -> Unit,
 ) {
     if (session.isGuest) {
@@ -86,52 +92,108 @@ fun ProfileScreen(
     // The view models outlive the tab: reload on every visit (a review may have been approved, a place saved or unsaved).
     LaunchedEffect(session.uid) { authVm.loadProfile(session.uid) }
     LaunchedEffect(Unit) { vm.load() }
+    val pickAvatar = rememberAvatarPicker(vm, authVm)
 
     val name = profile?.displayName?.ifBlank { null } ?: session.displayName
     val bio = profile?.bio.orEmpty()
     val photoUrl = profile?.photoUrl.orEmpty()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val headerHeight = statusTop + 112.dp
 
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Avatar(name, photoUrl)
-        Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-        if (bio.isNotBlank()) {
-            Text(bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-
-        val nf = NumberFormat.getIntegerInstance(Locale.getDefault())
-        val stats = ui.stats
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard(stats?.experiences?.let { nf.format(it) } ?: "–", stringResource(R.string.prof_stat_experiences), Modifier.weight(1f))
-            StatCard(stats?.saved?.let { nf.format(it) } ?: "–", stringResource(R.string.prof_stat_saved), Modifier.weight(1f))
-            StatCard(stats?.published?.let { nf.format(it) } ?: "–", stringResource(R.string.prof_stat_ratings), Modifier.weight(1f))
-        }
-
-        when {
-            ui.loading -> CircularProgressIndicator()
-            ui.error != null -> {
-                Text(stringResource(ui.error!!), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                Modifier.fillMaxWidth().height(headerHeight)
+                    .background(Brush.verticalGradient(listOf(JarrabtColors.DeepTeal, JarrabtColors.DeepTealDark))),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = statusTop).padding(horizontal = 16.dp).height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.tab_account), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                        color = JarrabtColors.SoftIvory, modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title), tint = JarrabtColors.SoftIvory)
+                    }
+                }
             }
-            ui.photos.isEmpty() -> Text(
-                stringResource(R.string.prof_photos_empty), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
-            else -> PhotoGrid(ui.photos, onOpenPlace)
-        }
+            Column(
+                Modifier.fillMaxWidth().padding(top = headerHeight - AVATAR_SIZE / 2).padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(AVATAR_SIZE)) {
+                    Avatar(name, photoUrl, AVATAR_SIZE)
+                    if (ui.avatarBusy) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    // 44dp touch target around a small 32dp badge.
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(44.dp).clip(CircleShape).clickable(enabled = !ui.avatarBusy, onClick = pickAvatar),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.prof_avatar_change),
+                                tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                ui.avatarError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                if (bio.isNotBlank()) {
+                    Text(bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
 
-        OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.prof_edit)) }
-        FilledTonalButton(onClick = onBlocked, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.blocked_title)) }
-        OutlinedButton(onClick = onSuggest, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.sug_entry)) }
-        OutlinedButton(onClick = onMine, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.sug_mine)) }
+                val nf = NumberFormat.getIntegerInstance(Locale.getDefault())
+                val stats = ui.stats
+                StatsCard(
+                    listOf(
+                        (stats?.experiences?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_experiences),
+                        (stats?.saved?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_saved),
+                        (stats?.published?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_ratings),
+                    ),
+                )
+
+                Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.prof_edit)) }
+
+                Text(
+                    stringResource(R.string.prof_photos_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when {
+                    ui.loading -> CircularProgressIndicator()
+                    ui.error != null -> {
+                        Text(stringResource(ui.error!!), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        OutlinedButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+                    }
+                    ui.photos.isEmpty() -> Text(
+                        stringResource(R.string.prof_photos_empty), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                    else -> PhotoGrid(ui.photos, onOpenPlace)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }
 
+private val AVATAR_SIZE = 104.dp
+
+/** Launches the system photo picker and, on a result, crops/uploads it through [ProfileViewModel.changeAvatar]; shared by «حسابي» and «تعديل الملف». */
 @Composable
-private fun Avatar(name: String, photoUrl: String) {
-    Box(Modifier.size(84.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+private fun rememberAvatarPicker(vm: ProfileViewModel, authVm: AuthViewModel): () -> Unit {
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        vm.changeAvatar(context, uri) { url -> authVm.setPhotoUrl(url) }
+    }
+    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+@Composable
+private fun Avatar(name: String, photoUrl: String, size: Dp = 84.dp) {
+    Box(Modifier.size(size).clip(CircleShape), contentAlignment = Alignment.Center) {
         if (photoUrl.isNotBlank()) {
             AsyncImage(model = photoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
@@ -142,12 +204,18 @@ private fun Avatar(name: String, photoUrl: String) {
     }
 }
 
+/** One card, three numbers side by side with thin dividers. */
 @Composable
-private fun StatCard(value: String, label: String, modifier: Modifier) {
-    Card(modifier, shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun StatsCard(items: List<Pair<String, String>>) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { i, (value, label) ->
+                if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
@@ -177,14 +245,10 @@ private fun PhotoGrid(photos: List<ProfilePhoto>, onOpenPlace: (String) -> Unit)
 @Composable
 fun EditProfileScreen(session: AuthState.SignedIn, authVm: AuthViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    val context = LocalContext.current
     val vm: ProfileViewModel = viewModel(key = "profile-${session.uid}") { ProfileViewModel(session.uid) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val profile by authVm.profile.collectAsStateWithLifecycle()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        vm.changeAvatar(context, uri) { url -> authVm.setPhotoUrl(url) }
-    }
-    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val pick = rememberAvatarPicker(vm, authVm)
     val name = profile?.displayName?.ifBlank { null } ?: session.displayName
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

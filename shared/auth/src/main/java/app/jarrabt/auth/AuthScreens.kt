@@ -240,19 +240,31 @@ fun AccountScreen(session: AuthState.SignedIn, vm: AuthViewModel, showAdminInfo:
         }
     }
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_body)) },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; vm.deleteAccount() }) {
-                    Text(stringResource(R.string.btn_confirm_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.btn_cancel)) } },
-        )
-    }
+    if (confirmDelete) DeleteAccountDialog(vm = vm, onDismiss = { confirmDelete = false })
+}
+
+/** The delete-account confirmation (Google Play requirement); shared by the account screen and the user app's settings. */
+@Composable
+fun DeleteAccountDialog(vm: AuthViewModel, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.delete_body)) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); vm.deleteAccount() }) {
+                Text(stringResource(R.string.btn_confirm_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } },
+    )
+}
+
+/** Busy spinner plus the current error/info message of [vm], for screens that host account actions outside [AccountScreen]. */
+@Composable
+fun AuthStatus(vm: AuthViewModel) {
+    val ui by vm.ui.collectAsStateWithLifecycleCompat()
+    Messages(ui)
+    Busy(ui)
 }
 
 @Composable

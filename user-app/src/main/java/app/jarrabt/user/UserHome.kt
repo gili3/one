@@ -40,6 +40,8 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     var editOpen by rememberSaveable { mutableStateOf(false) }
+    // «الإعدادات»: حسابي ← إعدادات ← شاشة فرعية. The sub-screens below take precedence, so back from one returns here.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     if (editOpen) {
         EditProfileScreen(session = session, authVm = authVm, onBack = { editOpen = false })
         return
@@ -95,7 +97,7 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     if (openId != null) {
         Scaffold(
             bottomBar = {
-                UserNavBar(selected = tab, onSelect = { tab = it; openPlace = null; openEvent = null })
+                UserNavBar(selected = tab, onSelect = { tab = it; openPlace = null; openEvent = null; settingsOpen = false })
             },
         ) { padding ->
             PlaceDetailScreen(
@@ -111,6 +113,14 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     val eventId = openEvent
     if (eventId != null) {
         EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it })
+        return
+    }
+
+    if (settingsOpen && !session.isGuest) {
+        SettingsScreen(
+            session = session, authVm = authVm, onBack = { settingsOpen = false },
+            onSuggest = { suggestOpen = true }, onMine = { mineOpen = true }, onBlocked = { blockedOpen = true },
+        )
         return
     }
 
@@ -130,8 +140,7 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
                 3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
                 else -> ProfileScreen(
                     session = session, authVm = authVm,
-                    onEdit = { editOpen = true }, onBlocked = { blockedOpen = true },
-                    onSuggest = { suggestOpen = true }, onMine = { mineOpen = true },
+                    onEdit = { editOpen = true }, onSettings = { settingsOpen = true },
                     onOpenPlace = { openPlace = it },
                 )
             }

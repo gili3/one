@@ -272,6 +272,13 @@
     <string name="prof_edit">تعديل الملف</string>
     <string name="prof_photos_empty">لا صور بعد. ستظهر هنا صور تجاربك.</string>
     <string name="prof_photo_desc">صورة من تجربتي</string>
+    <string name="prof_photos_title">صور تجاربي</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_group_contrib">مساهماتي</string>
+    <string name="settings_group_privacy">الخصوصية والأمان</string>
+    <string name="settings_group_account">الحساب</string>
+    <string name="settings_privacy_policy">سياسة الخصوصية</string>
+    <string name="settings_privacy_error">تعذّر فتح سياسة الخصوصية. تأكد من وجود متصفح على جهازك ثم حاول مجدداً</string>
     <string name="prof_avatar_change">تغيير الصورة</string>
     <string name="prof_avatar_error">تعذّر تغيير الصورة، تحقق من الاتصال وأن بريدك مؤكَّد ثم حاول مجدداً</string>
 </resources>
