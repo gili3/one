@@ -86,10 +86,13 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
         viewModelScope.launch { runCatching { repo.loadProfile(uid) }.onSuccess { _profile.value = it } }
     }
 
+    /** Shows a freshly uploaded avatar without another read of the profile document. */
+    fun setPhotoUrl(url: String) { _profile.value = _profile.value?.copy(photoUrl = url) }
+
     fun saveProfile(uid: String, name: String, bio: String) = run(R.string.info_saved) {
         if (name.trim().isEmpty() || name.trim().length > 50) throw ValidationException(R.string.err_name_len)
         if (bio.trim().length > 300) throw ValidationException(R.string.err_bio_len)
         repo.saveProfile(uid, name, bio)
-        _profile.value = Profile(name.trim(), bio.trim())
+        _profile.value = _profile.value?.copy(displayName = name.trim(), bio = bio.trim()) ?: Profile(name.trim(), bio.trim())
     }
 }

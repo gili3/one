@@ -104,6 +104,7 @@ fun PlaceDetailScreen(
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(PlaceTab.OVERVIEW) }
     LaunchedEffect(placeId) { vm.reloadExperiences() }
+    LaunchedEffect(placeId) { vm.refreshSaved() }
     LaunchedEffect(tab) { if (tab == PlaceTab.ACTIVITY) vm.loadEvents() }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

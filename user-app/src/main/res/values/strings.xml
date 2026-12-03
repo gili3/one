@@ -110,7 +110,6 @@
     <string name="ratings_title">التقييمات</string>
     <string name="ratings_empty">لا توجد تجارب بهذا التقييم</string>
     <string name="btn_see_ratings">عرض كل المراجعات</string>
-    <string name="saved_title">أماكني المحفوظة</string>
     <string name="saved_empty">لم تحفظ أي مكان بعد</string>
     <string name="map_latest_experiences">آخر التجارب</string>
     <string name="home_hello">مرحباً %1$s</string>
@@ -235,4 +234,44 @@
     <string name="err_sug_duplicate">اقترحت هذا المكان من قبل وهو قيد المراجعة</string>
     <string name="err_sug_invalid">بيانات الاقتراح غير صالحة، راجع الحقول وأعد المحاولة</string>
     <string name="err_sug_generic">تعذّر إرسال الاقتراح، تحقق من الاتصال وحاول مجدداً</string>
+
+    <!-- Favourites (design page 6) -->
+    <string name="sav_title">المفضلة</string>
+    <string name="sav_tab_places">أماكن</string>
+    <string name="sav_tab_events">فعاليات</string>
+    <string name="sav_tab_groups">مجموعات</string>
+    <string name="sav_sort_recent">الأحدث حفظاً</string>
+    <string name="sav_groups_action">المجموعات</string>
+    <string name="sav_group_header">المجموعة: %1$s</string>
+    <string name="sav_show_all">عرض كل المفضلة</string>
+    <string name="sav_group_empty">لا توجد أماكن في هذه المجموعة بعد. من «المجموعات» على أي مكان محفوظ أضفه إليها</string>
+    <string name="sav_events_empty">لم تحفظ أي فعالية بعد. افتح فعالية واضغط «حفظ الفعالية»</string>
+    <string name="sav_groups_empty">لا توجد مجموعات بعد. أنشئ مجموعة لترتيب أماكنك المفضلة</string>
+    <string name="sav_new_group">مجموعة جديدة</string>
+    <string name="sav_rename_group">تغيير الاسم</string>
+    <string name="sav_delete_group">حذف المجموعة</string>
+    <string name="sav_delete_group_confirm">تُحذف مجموعة «%1$s» فقط، وتبقى أماكنها في المفضلة.</string>
+    <string name="sav_group_name">اسم المجموعة</string>
+    <string name="sav_group_menu">خيارات المجموعة</string>
+    <string name="sav_group_count">%1$d أماكن</string>
+    <string name="sav_picker_title">مجموعات «%1$s»</string>
+    <string name="sav_picker_none">لا توجد مجموعات بعد، أنشئ أولى مجموعاتك</string>
+    <string name="sav_picker_save">حفظ</string>
+    <string name="sav_name_empty">اكتب اسم المجموعة</string>
+    <string name="sav_name_long">اسم المجموعة طويل (40 حرفاً كحدٍّ أقصى)</string>
+    <string name="sav_name_taken">لديك مجموعة بهذا الاسم</string>
+    <string name="sav_groups_limit">وصلت إلى الحد الأقصى من المجموعات (20)</string>
+    <string name="sav_event_over">انتهت</string>
+    <string name="sav_event_remove">إزالة من المفضلة</string>
+    <string name="event_save">حفظ الفعالية</string>
+    <string name="event_unsave">إزالة الفعالية من المفضلة</string>
+    <!-- Profile (design page 7) -->
+    <string name="prof_stat_experiences">تجارب</string>
+    <string name="prof_stat_saved">محفوظات</string>
+    <string name="prof_stat_ratings">تقييمات</string>
+    <string name="prof_edit">تعديل الملف</string>
+    <string name="prof_photos_empty">لا صور بعد. ستظهر هنا صور تجاربك.</string>
+    <string name="prof_photo_desc">صورة من تجربتي</string>
+    <string name="prof_avatar_change">تغيير الصورة</string>
+    <string name="prof_avatar_error">تعذّر تغيير الصورة، تحقق من الاتصال وأن بريدك مؤكَّد ثم حاول مجدداً</string>
 </resources>

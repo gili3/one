@@ -1,11 +1,6 @@
 package app.jarrabt.user
 
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.AddLocationAlt
-import androidx.compose.material.icons.outlined.PinDrop
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -19,7 +14,6 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import app.jarrabt.auth.AccountScreen
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
 
@@ -46,6 +39,11 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
     var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    var editOpen by rememberSaveable { mutableStateOf(false) }
+    if (editOpen) {
+        EditProfileScreen(session = session, authVm = authVm, onBack = { editOpen = false })
+        return
+    }
     BackHandler(enabled = blockedOpen) { blockedOpen = false }
     if (blockedOpen) {
         BlockedUsersScreen(session = session, onBack = { blockedOpen = false })
@@ -129,30 +127,13 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel) {
                     onSuggest = if (session.isGuest) null else ({ suggestOpen = true }),
                 )
                 2 -> MapScreen(onOpen = { openPlace = it })
-                3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it })
-                else -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                    if (!session.isGuest) {
-                        androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { blockedOpen = true },
-                            leadingContent = { Icon(Icons.Outlined.Block, contentDescription = null) },
-                            headlineContent = { Text(stringResource(R.string.blocked_title)) },
-                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        )
-                        androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { suggestOpen = true },
-                            leadingContent = { Icon(Icons.Outlined.AddLocationAlt, contentDescription = null) },
-                            headlineContent = { Text(stringResource(R.string.sug_entry)) },
-                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        )
-                        androidx.compose.material3.ListItem(
-                            modifier = Modifier.clickable { mineOpen = true },
-                            leadingContent = { Icon(Icons.Outlined.PinDrop, contentDescription = null) },
-                            headlineContent = { Text(stringResource(R.string.sug_mine)) },
-                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        )
-                    }
-                    Box(Modifier.weight(1f)) { AccountScreen(session = session, vm = authVm) }
-                }
+                3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
+                else -> ProfileScreen(
+                    session = session, authVm = authVm,
+                    onEdit = { editOpen = true }, onBlocked = { blockedOpen = true },
+                    onSuggest = { suggestOpen = true }, onMine = { mineOpen = true },
+                    onOpenPlace = { openPlace = it },
+                )
             }
         }
     }

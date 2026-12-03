@@ -232,9 +232,12 @@ private fun CenteredMessage(text: String) {
 private fun SearchChip(selected: Boolean, label: String, onClick: () -> Unit, loading: Boolean = false) =
     BrandChip(selected = selected, label = label, onClick = onClick, loading = loading)
 
-/** Result row from the design: 72dp thumbnail, name, "category · distance · rating", then the open/closed line. */
+/**
+ * Result row from the design: 72dp thumbnail, name, "category · distance · rating", then the open/closed line.
+ * Shared with the favourites page; [actions] adds a row of buttons under the card content (e.g. remove, groups).
+ */
 @Composable
-private fun SearchPlaceRow(hit: SearchHit, onClick: () -> Unit) {
+internal fun SearchPlaceRow(hit: SearchHit, onClick: () -> Unit, actions: (@Composable () -> Unit)? = null) {
     val place = hit.place
     val image = place.coverUrl.ifBlank { place.photos.firstOrNull().orEmpty() }.ifBlank { place.logoUrl }
     val meta = listOfNotNull(
@@ -253,6 +256,7 @@ private fun SearchPlaceRow(hit: SearchHit, onClick: () -> Unit) {
     }
 
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(18.dp)) {
+      Column {
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))) {
                 if (image.isNotBlank()) {
@@ -278,5 +282,7 @@ private fun SearchPlaceRow(hit: SearchHit, onClick: () -> Unit) {
                 }
             }
         }
+        actions?.invoke()
+      }
     }
 }

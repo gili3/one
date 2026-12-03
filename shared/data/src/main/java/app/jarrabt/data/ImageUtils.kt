@@ -27,6 +27,17 @@ object ImageUtils {
         return out.toByteArray()
     }
 
+    /** Avatar: upright, centre-cropped to a square, scaled to [side] px and re-encoded as JPEG (a few tens of KB). */
+    fun compressSquare(context: Context, uri: Uri, side: Int = 512, quality: Int = 85): ByteArray {
+        val src = decodeUpright(context, uri, side * 2)
+        val edge = minOf(src.width, src.height)
+        val square = Bitmap.createBitmap(src, (src.width - edge) / 2, (src.height - edge) / 2, edge, edge)
+        val scaled = if (edge > side) Bitmap.createScaledBitmap(square, side, side, true) else square
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        return out.toByteArray()
+    }
+
     /** Decodes [uri], applies EXIF rotation and downsizes so the longest side is at most [maxSide]. */
     fun decodeUpright(context: Context, uri: Uri, maxSide: Int): Bitmap {
         val resolver = context.contentResolver

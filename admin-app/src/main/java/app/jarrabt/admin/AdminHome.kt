@@ -4,6 +4,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Category
@@ -40,12 +42,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.auth.AccountScreen
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
+import app.jarrabt.data.DashboardCard
 import app.jarrabt.data.Event
+import app.jarrabt.data.visibleDashboardCards
 import app.jarrabt.data.Place
 
-private enum class Tab { MODERATION, REPORTS, PLACES, EVENTS, TAXONOMY, SYSTEM, ACCOUNT }
+private enum class Tab { HOME, MODERATION, REPORTS, PLACES, EVENTS, TAXONOMY, SYSTEM, ACCOUNT }
 
 private fun filledTabIcon(t: Tab): ImageVector = when (t) {
+    Tab.HOME -> Icons.Filled.Home
     Tab.MODERATION -> Icons.Filled.VerifiedUser
     Tab.REPORTS -> Icons.Filled.Flag
     Tab.PLACES -> Icons.Filled.LocationOn
@@ -56,6 +61,7 @@ private fun filledTabIcon(t: Tab): ImageVector = when (t) {
 }
 
 private fun outlinedTabIcon(t: Tab): ImageVector = when (t) {
+    Tab.HOME -> Icons.Outlined.Home
     Tab.MODERATION -> Icons.Outlined.VerifiedUser
     Tab.REPORTS -> Icons.Outlined.Flag
     Tab.PLACES -> Icons.Outlined.LocationOn
@@ -65,17 +71,28 @@ private fun outlinedTabIcon(t: Tab): ImageVector = when (t) {
     Tab.ACCOUNT -> Icons.Outlined.Person
 }
 
+/** The tab that handles a counter (null when it has none, e.g. users). */
+private fun DashboardCard.targetTab(): Tab? = when (this) {
+    DashboardCard.PENDING -> Tab.MODERATION
+    DashboardCard.REPORTS -> Tab.REPORTS
+    DashboardCard.EVENTS -> Tab.EVENTS
+    DashboardCard.USERS -> null
+}
+
 @Composable
 fun AdminHome(
     session: AuthState.SignedIn, authVm: AuthViewModel,
     vm: AdminViewModel = viewModel(), eventsVm: EventsViewModel = viewModel(),
+    dashboardVm: DashboardViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val eventsUi by eventsVm.ui.collectAsStateWithLifecycle()
+    val dashboardUi by dashboardVm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     fun can(perm: String) = session.isSuperAdmin || perm in session.perms
     val tabs = buildList {
+        add(Tab.HOME)
         if (can("experiences.moderate")) add(Tab.MODERATION)
         if (can("reports.manage")) add(Tab.REPORTS)
         if (can("places.write")) add(Tab.PLACES)
@@ -86,6 +103,12 @@ fun AdminHome(
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
     val current = tabs[index.coerceIn(0, tabs.lastIndex)]
+
+    // Counters are refreshed every time the home tab is shown, so they are never stale after working in another tab.
+    val dashboardCards = visibleDashboardCards(::can)
+    val canSeeActivity = can("audit.read")
+    LaunchedEffect(current, session.uid) { if (current == Tab.HOME) dashboardVm.load(dashboardCards, canSeeActivity) }
+    fun tabIndex(t: Tab) = tabs.indexOf(t)
 
     var formOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -136,6 +159,7 @@ fun AdminHome(
                         icon = { Icon(if (current == t) filledTabIcon(t) else outlinedTabIcon(t), contentDescription = null) },
                         label = {
                             Text(stringResource(when (t) {
+                                Tab.HOME -> R.string.tab_home
                                 Tab.MODERATION -> R.string.tab_moderation
                                 Tab.REPORTS -> R.string.tab_reports
                                 Tab.PLACES -> R.string.tab_places
@@ -152,6 +176,13 @@ fun AdminHome(
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (current) {
+                Tab.HOME -> DashboardTab(
+                    ui = dashboardUi, cards = dashboardCards, canSeeActivity = canSeeActivity,
+                    onRefresh = { dashboardVm.load(dashboardCards, canSeeActivity) },
+                    canOpen = { card -> card.targetTab()?.let { it in tabs } == true },
+                    onOpen = { card -> card.targetTab()?.let { t -> tabIndex(t).takeIf { it >= 0 }?.let { index = it } } },
+                    onOpenAudit = { tabIndex(Tab.SYSTEM).takeIf { it >= 0 }?.let { index = it } },
+                )
                 Tab.MODERATION -> ModerationTab()
                 Tab.REPORTS -> ReportsTab(canBan = can("users.ban"))
                 Tab.PLACES -> PlacesTab(

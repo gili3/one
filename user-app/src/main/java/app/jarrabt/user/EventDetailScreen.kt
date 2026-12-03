@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,9 +41,10 @@ import java.util.TimeZone
 /** Event details: cover, title, when, where, optional link to the place, description, and a report action. */
 @Composable
 fun EventDetailScreen(eventId: String, session: AuthState.SignedIn, onBack: () -> Unit, onOpenPlace: (String) -> Unit) {
-    val vm: EventDetailViewModel = viewModel(key = "event-$eventId") { EventDetailViewModel(eventId) }
+    val vm: EventDetailViewModel = viewModel(key = "event-$eventId-${session.uid}") { EventDetailViewModel(eventId, if (session.isGuest) "" else session.uid) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val event = ui.event
+    LaunchedEffect(Unit) { vm.refreshSaved() }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -62,13 +64,16 @@ fun EventDetailScreen(eventId: String, session: AuthState.SignedIn, onBack: () -
                 Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
             }
             event == null -> Text(stringResource(R.string.event_unavailable), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            else -> EventBody(event, onOpenPlace)
+            else -> EventBody(event, onOpenPlace, saved = ui.saved, canSave = !session.isGuest, busy = ui.savingBusy, saveFailed = ui.saveFailed, onToggleSaved = vm::toggleSaved)
         }
     }
 }
 
 @Composable
-private fun EventBody(event: Event, onOpenPlace: (String) -> Unit) {
+private fun EventBody(
+    event: Event, onOpenPlace: (String) -> Unit,
+    saved: Boolean, canSave: Boolean, busy: Boolean, saveFailed: Boolean, onToggleSaved: () -> Unit,
+) {
     val whenText = remember(event.startsAtMillis, event.endsAtMillis) {
         formatEventRange(event.startsAtMillis, event.endsAtMillis, TimeZone.getDefault(), Locale.getDefault())
     }
@@ -89,6 +94,15 @@ private fun EventBody(event: Event, onOpenPlace: (String) -> Unit) {
             stringResource(R.string.event_location, event.locationText),
             style = MaterialTheme.typography.bodyLarge,
         )
+        if (canSave) {
+            // Saved events are listed under المفضلة ← فعاليات.
+            if (saved) OutlinedButton(onClick = onToggleSaved, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.event_unsave))
+            } else Button(onClick = onToggleSaved, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.event_save))
+            }
+            if (saveFailed) Text(stringResource(R.string.err_action), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         if (event.placeId.isNotBlank()) {
             OutlinedButton(onClick = { onOpenPlace(event.placeId) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.event_view_place, event.placeName.ifBlank { event.locationText }))

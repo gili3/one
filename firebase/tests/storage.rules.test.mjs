@@ -40,3 +40,10 @@ test('event cover images need events.write; non-images are rejected', async () =
   await assertSucceeds(uploadBytes(ref(st('s1', { admin: true, perms: ['events.write'] }), 'events/e1/c.jpg'), img, jpeg));
   await assertFails(uploadBytes(ref(st('s1', { admin: true, perms: ['events.write'] }), 'events/e1/v.mp4'), img, { contentType: 'video/mp4' }));
 });
+test('avatar: owner with verified email uploads a small image; others, unverified users and non-images are rejected', async () => {
+  await assertSucceeds(uploadBytes(ref(st('u1'), 'avatars/u1/a.jpg'), img, jpeg));
+  await assertFails(uploadBytes(ref(st('u2'), 'avatars/u1/a.jpg'), img, jpeg));
+  await assertFails(uploadBytes(ref(st('u1', { email_verified: false }), 'avatars/u1/b.jpg'), img, jpeg));
+  await assertFails(uploadBytes(ref(st('u1'), 'avatars/u1/c.mp4'), img, { contentType: 'video/mp4' }));
+  await assertFails(uploadBytes(ref(st('u1'), 'avatars/u1/big.jpg'), new Uint8Array(2 * 1024 * 1024), jpeg)); // limit is < 2 MB
+});

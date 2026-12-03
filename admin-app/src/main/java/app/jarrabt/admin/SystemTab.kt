@@ -66,7 +66,7 @@ fun SystemTab(canAudit: Boolean, canManageRoles: Boolean) {
 }
 
 @Composable
-private fun actionText(action: String): String {
+fun auditActionText(action: String): String {
     val res = when (action) {
         "create" -> R.string.audit_create
         "update" -> R.string.audit_update
@@ -98,7 +98,7 @@ private fun AuditSection(vm: AuditViewModel = viewModel()) {
         items(ui.entries, key = { it.id }) { e ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(actionText(e.action), style = MaterialTheme.typography.titleSmall)
+                    Text(auditActionText(e.action), style = MaterialTheme.typography.titleSmall)
                     Text("${e.collection}/${e.docId}", style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.audit_actor, e.actorId), style = MaterialTheme.typography.bodySmall)
                     if (e.createdAtMillis > 0) Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.createdAtMillis)), style = MaterialTheme.typography.bodySmall)

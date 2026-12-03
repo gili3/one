@@ -164,7 +164,7 @@ class AuthRepository(
 
     suspend fun loadProfile(uid: String): Profile {
         val d = db.collection("users").document(uid).get().await()
-        return Profile(d.getString("displayName").orEmpty(), d.getString("bio").orEmpty())
+        return Profile(d.getString("displayName").orEmpty(), d.getString("bio").orEmpty(), d.getString("photoUrl").orEmpty())
     }
 
     suspend fun saveProfile(uid: String, name: String, bio: String) {

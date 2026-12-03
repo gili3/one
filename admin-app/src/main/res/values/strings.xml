@@ -180,4 +180,14 @@
     <string name="sugr_empty">لا توجد اقتراحات بانتظار المراجعة</string>
     <string name="sugr_empty_other">لا توجد اقتراحات في هذه القائمة</string>
     <string name="sugr_err_state">سبق البتّ في هذا الاقتراح أو حُذف تصنيفه/مدينته؛ حُدّثت القائمة</string>
+    <!-- Admin home (page 8) -->
+    <string name="tab_home">الرئيسية</string>
+    <string name="home_subtitle">لوحة الإدارة</string>
+    <string name="home_pending">بانتظار المراجعة</string>
+    <string name="home_reports">بلاغات مفتوحة</string>
+    <string name="home_users">مستخدمون</string>
+    <string name="home_events">فعاليات قادمة</string>
+    <string name="home_activity">آخر النشاطات</string>
+    <string name="home_all_activity">عرض السجل</string>
+    <string name="home_loading">جارٍ التحميل…</string>
 </resources>

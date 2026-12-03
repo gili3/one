@@ -51,6 +51,19 @@ class PlaceDetailViewModel(
 
     init { load() }
 
+    /**
+     * The view model outlives the screen, so the place may have been un/saved from the favourites page meanwhile:
+     * when the stored state differs from what is shown, reload (which also refreshes the save count).
+     */
+    fun refreshSaved() {
+        val s = _ui.value
+        if (isGuest || s.place == null || s.loading) return
+        viewModelScope.launch {
+            val now = runCatching { repo.isSaved(uid, placeId) }.getOrNull() ?: return@launch
+            if (now != _ui.value.saved) load()
+        }
+    }
+
     fun load() {
         viewModelScope.launch {
             _ui.update { it.copy(loading = true, error = null) }

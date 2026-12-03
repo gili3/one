@@ -16,4 +16,5 @@ sealed interface AuthState {
     ) : AuthState
 }
 
-data class Profile(val displayName: String, val bio: String)
+/** [photoUrl] is the Google picture at sign-up, or the one the user later uploaded; empty when there is none. */
+data class Profile(val displayName: String, val bio: String, val photoUrl: String = "")

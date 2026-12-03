@@ -39,6 +39,8 @@ export const onExperienceWritten = onDocumentWritten({ document: 'experiences/{i
  * Needs the collection-group index override on savedPlaces.placeId (firestore.indexes.json).
  */
 export const onSavedPlaceWritten = onDocumentWritten({ document: 'users/{uid}/savedPlaces/{placeId}', region: REGION }, async (event) => {
+  // A save that already existed and still exists only changed its group membership: the count cannot have changed.
+  if (event.data?.before.exists && event.data?.after.exists) return;
   const placeId = event.params.placeId;
   const placeRef = db.collection('places').doc(placeId);
   if (!(await placeRef.get()).exists) return;

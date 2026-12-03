@@ -100,14 +100,4 @@ class PlacesRepository(private val db: FirebaseFirestore) {
         if (saved) ref.set(mapOf("placeId" to placeId, "createdAt" to FieldValue.serverTimestamp())).await()
         else ref.delete().await()
     }
-
-    /** The user's saved places, most recently saved first. Places that are no longer readable (archived/deleted) are skipped. */
-    suspend fun savedPlaces(uid: String): List<Place> {
-        val ids = db.collection("users").document(uid).collection("savedPlaces")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
-            .get().await().documents.map { it.id }
-        return coroutineScope {
-            ids.map { id -> async { runCatching { place(id) }.getOrNull() } }.awaitAll()
-        }.filterNotNull().filter { it.status == "active" }
-    }
 }

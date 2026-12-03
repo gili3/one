@@ -2,7 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField, getCountFromServer } from 'firebase/firestore';
 
 let env;
 const PLACE = { name: 'مقهى النيل', categoryId: 'cafe', cityId: 'khartoum', lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
@@ -23,6 +23,10 @@ beforeEach(async () => {
     await setDoc(doc(db, 'experiences/p1_u2'), { userId: 'u2', placeId: 'p1', status: 'pending', rating: 4, text: 'جيد', photos: [], visitDate: Timestamp.now() });
     await setDoc(doc(db, 'placeSuggestions/s1'), { userId: 'u1', userName: 'سارة', name: 'مطعم الجزيرة', status: 'pending', createdAt: Timestamp.now() });
     await setDoc(doc(db, 'placeSuggestions/s2'), { userId: 'u2', userName: 'أحمد', name: 'مكتبة الشرق', status: 'pending', createdAt: Timestamp.now() });
+    await setDoc(doc(db, 'users/u1/savedPlaces/p1'), { placeId: 'p1', createdAt: Timestamp.now() });
+    await setDoc(doc(db, 'users/u1/groups/g1'), { name: 'سفر', createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
+    await setDoc(doc(db, 'events/evPub'), { title: 'مهرجان', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.now(), status: 'published' });
+    await setDoc(doc(db, 'events/evDraft'), { title: 'مسودة', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.now(), status: 'draft' });
     await setDoc(doc(db, 'experiences/p1_u3'), { userId: 'u3', placeId: 'p1', status: 'approved', rating: 4, text: 'ممتاز', photos: [], visitDate: Timestamp.now() });
   });
 });
@@ -147,6 +151,8 @@ test('no self-promotion: users cannot write admin_users, roles, or status', asyn
   await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { role: 'admin' }));
   await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { status: 'banned' }));
   await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1'), { bio: 'مرحباً' }));
+  await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1'), { photoUrl: 'https://example.com/a.jpg' })); // avatar change
+  await assertFails(updateDoc(doc(as('u2'), 'users/u1'), { photoUrl: 'https://example.com/b.jpg' }));
 });
 test('audit_logs: not writable, readable only with audit.read', async () => {
   await assertFails(setDoc(doc(as('u1'), 'audit_logs/a'), { x: 1 }));
@@ -390,4 +396,109 @@ test('place suggestions: clients cannot create, edit, approve or delete (Functio
   await assertFails(updateDoc(doc(as('u1'), 'placeSuggestions/s1'), { status: 'approved' }));
   await assertFails(updateDoc(doc(staff(['places.write']), 'placeSuggestions/s1'), { status: 'approved' }));
   await assertFails(deleteDoc(doc(as('u1'), 'placeSuggestions/s1')));
+});
+
+// ---------- favourites (design page 6): groups, group membership, saved events — all private to the owner ----------
+const grp = (over = {}) => ({ name: 'أصدقاء', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
+test('groups: only the owner reads; nobody else, not even staff', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u1/groups/g1')));
+  await assertFails(getDoc(doc(as('u2'), 'users/u1/groups/g1')));
+  await assertFails(getDoc(doc(staff(['places.write']), 'users/u1/groups/g1')));
+  await assertSucceeds(getDocs(collection(as('u1'), 'users/u1/groups')));
+  await assertFails(getDocs(collection(as('u2'), 'users/u1/groups')));
+});
+test('groups: a verified owner creates; bad names, extra fields, forged times and other people are rejected', async () => {
+  await assertSucceeds(setDoc(doc(as('u1'), 'users/u1/groups/new'), grp()));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/groups/e1'), grp({ name: '' })));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/groups/e2'), grp({ name: 'م'.repeat(41) })));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/groups/e3'), grp({ name: 5 })));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/groups/e4'), grp({ extra: 1 })));
+  await assertFails(setDoc(doc(as('u1'), 'users/u1/groups/e5'), grp({ createdAt: Timestamp.fromMillis(1) })));
+  await assertFails(setDoc(doc(as('u2'), 'users/u1/groups/e6'), grp()));
+  await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'users/u1/groups/e7'), grp()));
+});
+test('groups: rename touches only name/updatedAt; delete is the owner\'s', async () => {
+  await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1/groups/g1'), { name: 'رحلات', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('u1'), 'users/u1/groups/g1'), { name: '', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('u1'), 'users/u1/groups/g1'), { createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('u2'), 'users/u1/groups/g1'), { name: 'س', updatedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(as('u2'), 'users/u1/groups/g1')));
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'users/u1/groups/g1')));
+});
+test('saved places: the owner can set groupIds (and remove one), but nothing else changes after creation', async () => {
+  const ref = doc(as('u1'), 'users/u1/savedPlaces/p1');
+  await assertSucceeds(updateDoc(ref, { groupIds: ['g1'] }));
+  await assertSucceeds(updateDoc(ref, { groupIds: [] }));
+  await assertFails(updateDoc(ref, { groupIds: 'g1' }));
+  await assertFails(updateDoc(ref, { groupIds: Array.from({ length: 21 }, (_, i) => 'g' + i) }));
+  await assertFails(updateDoc(ref, { createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { placeId: 'p2' }));
+  await assertFails(updateDoc(doc(as('u2'), 'users/u1/savedPlaces/p1'), { groupIds: ['g1'] }));
+});
+test('saved events: the owner saves a published event and removes it; drafts, forged ids and other users are refused', async () => {
+  const save = (db, uid, id, over = {}) => setDoc(doc(db, `users/${uid}/savedEvents/${id}`), { eventId: id, createdAt: serverTimestamp(), ...over });
+  await assertSucceeds(save(as('u1'), 'u1', 'evPub'));
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u1/savedEvents/evPub')));
+  await assertSucceeds(getDocs(collection(as('u1'), 'users/u1/savedEvents')));
+  await assertFails(save(as('u1'), 'u1', 'evDraft')); // not published
+  await assertFails(save(as('u1'), 'u1', 'missing')); // no such event
+  await assertFails(save(as('u1'), 'u1', 'evPub2', { eventId: 'evPub' })); // id must match the document id
+  await assertFails(save(as('u2'), 'u1', 'evPub')); // someone else's list
+  await assertFails(save(as('u1', { email_verified: false }), 'u1', 'evPub'));
+  await assertFails(getDoc(doc(as('u2'), 'users/u1/savedEvents/evPub')));
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'users/u1/savedEvents/evPub')));
+});
+
+// Profile page (design page 7): the user's own numbers and photos come from queries filtered by userId / their own subcollection.
+test('profile: a user lists and counts their own experiences (any status), never someone else\'s pending ones', async () => {
+  const mine = (db, uid) => query(collection(db, 'experiences'), where('userId', '==', uid));
+  const own = await assertSucceeds(getDocs(mine(as('u2'), 'u2')));
+  assert.equal(own.size, 1); // the pending one is visible to its author
+  const n = await assertSucceeds(getCountFromServer(mine(as('u2'), 'u2')));
+  assert.equal(n.data().count, 1);
+  const nApproved = await assertSucceeds(getCountFromServer(query(mine(as('u2'), 'u2'), where('status', '==', 'approved'))));
+  assert.equal(nApproved.data().count, 0);
+  await assertFails(getDocs(mine(as('u1'), 'u2'))); // u1 cannot list u2's pending review by userId
+  await assertFails(getCountFromServer(mine(as('u1'), 'u2')));
+});
+
+test('profile: saved-places count is readable by the owner only', async () => {
+  const n = await assertSucceeds(getCountFromServer(collection(as('u1'), 'users/u1/savedPlaces')));
+  assert.equal(n.data().count, 1);
+  await assertFails(getCountFromServer(collection(as('u2'), 'users/u1/savedPlaces')));
+});
+
+
+test('admin home counters: each staff role counts only what its permissions allow', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'reports/r1'), { targetType: 'comment', targetId: 'c1', reason: 'spam', status: 'new', reporterId: 'u1', createdAt: Timestamp.now() });
+    await setDoc(doc(db, 'reports/r2'), { targetType: 'comment', targetId: 'c2', reason: 'spam', status: 'resolved', reporterId: 'u1', createdAt: Timestamp.now() });
+    await setDoc(doc(db, 'events/evFuture'), { title: 'قادمة', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.fromMillis(Date.now() + 86400000), status: 'published' });
+    await setDoc(doc(db, 'events/evDraftFuture'), { title: 'مسودة قادمة', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.fromMillis(Date.now() + 86400000), status: 'draft' });
+    await setDoc(doc(db, 'events/evCancelledFuture'), { title: 'ملغاة', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.fromMillis(Date.now() + 86400000), status: 'cancelled' });
+    await setDoc(doc(db, 'events/evPast'), { title: 'منتهية', cityId: 'khartoum', locationText: 'الخرطوم', startsAt: Timestamp.fromMillis(Date.now() - 86400000), status: 'published' });
+  });
+  const pending = (db) => getCountFromServer(query(collection(db, 'experiences'), where('status', '==', 'pending')));
+  const openReports = (db) => getCountFromServer(query(collection(db, 'reports'), where('status', 'in', ['new', 'in_review'])));
+  const upcoming = (db) => getCountFromServer(query(collection(db, 'events'), where('status', '==', 'published'), where('startsAt', '>=', Timestamp.now())));
+
+  const mod = staff(['experiences.moderate']);
+  assert.equal((await assertSucceeds(pending(mod))).data().count, 1);
+  await assertFails(openReports(mod)); // moderators have no reports.manage
+  assert.equal((await assertSucceeds(openReports(staff(['reports.manage'])))).data().count, 1);
+  await assertFails(pending(staff([]))); // staff without the permission cannot count pending reviews
+  assert.equal((await assertSucceeds(upcoming(staff([])))).data().count, 1); // only the published event that has not started: drafts, cancelled and past ones are excluded
+  assert.equal((await assertSucceeds(getCountFromServer(collection(staff([]), 'users')))).data().count, 2);
+  await assertFails(getCountFromServer(collection(as('u1'), 'users'))); // regular users cannot count profiles
+  await assertFails(pending(as('u1')));
+});
+
+test('admin home: recent activity needs audit.read', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'audit_logs/a1'), { actorId: 's', action: 'create', collection: 'places', docId: 'p1', note: '', createdAt: Timestamp.now() });
+  });
+  const latest = (db) => getDocs(query(collection(db, 'audit_logs')));
+  assert.equal((await assertSucceeds(latest(staff(['audit.read'])))).size, 1);
+  await assertFails(latest(staff(['experiences.moderate'])));
 });

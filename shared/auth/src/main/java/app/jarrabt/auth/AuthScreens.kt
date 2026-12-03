@@ -179,13 +179,13 @@ fun VerifyEmailScreen(
 }
 
 @Composable
-fun AccountScreen(session: AuthState.SignedIn, vm: AuthViewModel, showAdminInfo: Boolean = false) {
+fun AccountScreen(session: AuthState.SignedIn, vm: AuthViewModel, showAdminInfo: Boolean = false, header: @Composable () -> Unit = {}) {
     val profile by vm.profile.collectAsStateWithLifecycleCompat()
     val ui by vm.ui.collectAsStateWithLifecycleCompat()
     LaunchedEffect(session.uid) { vm.loadProfile(session.uid) }
 
-    var name by rememberSaveable(profile) { mutableStateOf(profile?.displayName ?: session.displayName) }
-    var bio by rememberSaveable(profile) { mutableStateOf(profile?.bio.orEmpty()) }
+    var name by rememberSaveable(profile?.displayName) { mutableStateOf(profile?.displayName ?: session.displayName) }
+    var bio by rememberSaveable(profile?.bio) { mutableStateOf(profile?.bio.orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (session.isGuest) {
@@ -202,6 +202,7 @@ fun AccountScreen(session: AuthState.SignedIn, vm: AuthViewModel, showAdminInfo:
     }
 
     ScreenColumn {
+        header()
         Text(stringResource(R.string.account_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         session.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (showAdminInfo) {
