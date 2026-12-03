@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = appIdValue
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1 // Play needs a higher code on every upload
         versionName = "0.1.0"
