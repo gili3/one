@@ -1,5 +1,17 @@
 package app.jarrabt.admin
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import kotlinx.coroutines.flow.MutableStateFlow
+import app.jarrabt.data.SystemSection
+import app.jarrabt.data.staffPreview
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,33 +45,124 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.DateFormat
 import java.util.Date
 
-private enum class SystemSection { AUDIT, ROLES }
+private enum class SystemPage { HUB, STAFF, AUDIT }
 
-/** Audit log (needs `audit.read`) and staff roles (Super Admin only), shown as one bottom-bar tab. */
+/**
+ * «النظام» (design page 11): a hub with الموظفون (preview + «إضافة موظف»), التصنيفات والمدن، وضع الصيانة (switch) and سجل المراجعات.
+ * Each row shows only if the role may use it ([systemSections]); staff and audit open their own page under a back button.
+ */
 @Composable
-fun SystemTab(canAudit: Boolean, canManageRoles: Boolean) {
-    val sections = buildList {
-        if (canAudit) add(SystemSection.AUDIT)
-        if (canManageRoles) add(SystemSection.ROLES)
-    }
+fun SystemTab(
+    sections: List<SystemSection>,
+    staffUid: String,
+    onOpenTaxonomy: () -> Unit,
+) {
     if (sections.isEmpty()) return
-    var selected by rememberSaveable { mutableStateOf(sections.first().name) }
-    val current = sections.firstOrNull { it.name == selected } ?: sections.first()
+    // Only create the view models a role may use: each one loads (and would fail with permission-denied) as soon as it exists.
+    val staffVm: StaffViewModel? = if (SystemSection.STAFF in sections) viewModel() else null
+    val maintenanceVm: MaintenanceViewModel? = if (SystemSection.MAINTENANCE in sections) viewModel() else null
+    var page by rememberSaveable { mutableStateOf(SystemPage.HUB.name) }
+    val current = SystemPage.valueOf(page)
+    BackHandler(enabled = current != SystemPage.HUB) { page = SystemPage.HUB.name }
 
+    when (current) {
+        SystemPage.STAFF -> SubPage(R.string.sys_staff, onBack = { page = SystemPage.HUB.name }) { if (staffVm != null) RolesSection(staffVm) }
+        SystemPage.AUDIT -> SubPage(R.string.sys_audit, onBack = { page = SystemPage.HUB.name }) { AuditSection() }
+        SystemPage.HUB -> SystemHub(
+            sections = sections, staffUid = staffUid, staffVm = staffVm, maintenanceVm = maintenanceVm,
+            onOpenStaff = { page = SystemPage.STAFF.name }, onOpenAudit = { page = SystemPage.AUDIT.name }, onOpenTaxonomy = onOpenTaxonomy,
+        )
+    }
+}
+
+@Composable
+private fun SubPage(@StringRes title: Int, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        if (sections.size > 1) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                sections.forEach { s ->
-                    FilterChip(
-                        selected = current == s, onClick = { selected = s.name },
-                        label = { Text(stringResource(if (s == SystemSection.AUDIT) R.string.sys_audit else R.string.sys_roles)) },
-                    )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.btn_back)) }
+            Text(stringResource(title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+@Composable
+private fun SystemHub(
+    sections: List<SystemSection>, staffUid: String, staffVm: StaffViewModel?, maintenanceVm: MaintenanceViewModel?,
+    onOpenStaff: () -> Unit, onOpenAudit: () -> Unit, onOpenTaxonomy: () -> Unit,
+) {
+    var confirmOn by remember { mutableStateOf(false) }
+    val staffUi by (staffVm?.ui ?: remember { MutableStateFlow(StaffUi(loading = false)) }).collectAsStateWithLifecycle()
+    val mUi by (maintenanceVm?.ui ?: remember { MutableStateFlow(MaintenanceUi(loading = false)) }).collectAsStateWithLifecycle()
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text(stringResource(R.string.tab_system), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+        sections.forEach { section ->
+            item(key = section.name) {
+                when (section) {
+                    SystemSection.STAFF -> HubCard(stringResource(R.string.sys_staff)) {
+                        val roles = staffUi.staff.map { m -> "${m.name.ifBlank { m.uid }} · ${roleText(m.role)}" }
+                        when {
+                            staffUi.loading && roles.isEmpty() -> CircularProgressIndicator()
+                            staffUi.error != null -> {
+                                Text(stringResource(staffUi.error!!), color = MaterialTheme.colorScheme.error)
+                                OutlinedButton(onClick = { staffVm?.load() }) { Text(stringResource(R.string.retry)) }
+                            }
+                            roles.isEmpty() -> Text(stringResource(R.string.roles_empty), style = MaterialTheme.typography.bodyMedium)
+                            else -> {
+                                val (shown, more) = staffPreview(roles, roles)
+                                shown.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                                if (more > 0) Text(stringResource(R.string.sys_staff_more, more), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Button(onClick = onOpenStaff, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sys_staff_add)) }
+                    }
+                    SystemSection.TAXONOMY -> HubCard(stringResource(R.string.tab_taxonomy)) {
+                        OutlinedButton(onClick = onOpenTaxonomy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sys_taxonomy_manage)) }
+                    }
+                    SystemSection.MAINTENANCE -> HubCard(stringResource(R.string.sys_maintenance)) {
+                        Text(stringResource(R.string.sys_maintenance_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        when {
+                            mUi.loading && mUi.enabled == null -> CircularProgressIndicator()
+                            mUi.enabled == null -> OutlinedButton(onClick = { maintenanceVm?.load() }) { Text(stringResource(R.string.retry)) }
+                            else -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(if (mUi.enabled == true) R.string.sys_maintenance_on else R.string.sys_maintenance_off),
+                                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                                )
+                                Switch(
+                                    checked = mUi.enabled == true, enabled = !mUi.busy,
+                                    onCheckedChange = { on -> if (on) confirmOn = true else maintenanceVm?.set(false, staffUid) },
+                                )
+                            }
+                        }
+                        mUi.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    }
+                    SystemSection.AUDIT -> HubCard(stringResource(R.string.sys_audit_log)) {
+                        OutlinedButton(onClick = onOpenAudit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.sys_audit_open)) }
+                    }
                 }
             }
         }
-        when (current) {
-            SystemSection.AUDIT -> AuditSection()
-            SystemSection.ROLES -> RolesSection()
+    }
+
+    if (confirmOn) {
+        AlertDialog(
+            onDismissRequest = { confirmOn = false },
+            title = { Text(stringResource(R.string.sys_maintenance)) },
+            text = { Text(stringResource(R.string.sys_maintenance_confirm)) },
+            confirmButton = { TextButton(onClick = { confirmOn = false; maintenanceVm?.set(true, staffUid) }) { Text(stringResource(R.string.sys_maintenance_enable)) } },
+            dismissButton = { TextButton(onClick = { confirmOn = false }) { Text(stringResource(R.string.btn_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun HubCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
         }
     }
 }
@@ -133,7 +235,7 @@ private fun roleText(role: String): String = stringResource(
 )
 
 @Composable
-private fun RolesSection(vm: StaffViewModel = viewModel()) {
+private fun RolesSection(vm: StaffViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     var email by rememberSaveable { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf<StaffMember?>(null) }

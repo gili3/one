@@ -504,3 +504,15 @@ test('admin home: recent activity needs audit.read', async () => {
   assert.equal((await assertSucceeds(latest(staff(['audit.read'])))).size, 1);
   await assertFails(latest(staff(['experiences.moderate'])));
 });
+
+test('maintenance mode: any signed-in user reads the flag; only staff with settings.write set it, stamping lastModifiedBy', async () => {
+  const flag = (uid) => ({ enabled: true, lastModifiedBy: uid, updatedAt: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(staff(['settings.write']), 'app_settings/maintenance'), flag('staff1')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'app_settings/maintenance')));
+  await assertFails(getDoc(doc(anon(), 'app_settings/maintenance')));
+  await assertFails(setDoc(doc(as('u1'), 'app_settings/maintenance'), flag('u1'))); // a regular user cannot switch it
+  await assertFails(setDoc(doc(staff(['audit.read']), 'app_settings/maintenance'), flag('staff1'))); // staff without settings.write cannot
+  await assertFails(setDoc(doc(staff(['settings.write']), 'app_settings/maintenance'), flag('someone-else'))); // lastModifiedBy must be the caller
+  await assertSucceeds(setDoc(doc(as('root', { admin: true, superAdmin: true }), 'app_settings/maintenance'), flag('root')));
+});
+

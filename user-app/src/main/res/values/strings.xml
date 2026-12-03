@@ -273,6 +273,8 @@
     <string name="prof_photos_empty">لا صور بعد. ستظهر هنا صور تجاربك.</string>
     <string name="prof_photo_desc">صورة من تجربتي</string>
     <string name="prof_photos_title">صور تجاربي</string>
+    <string name="maint_title">التطبيق تحت الصيانة</string>
+    <string name="maint_body">نعمل على تحسين التطبيق الآن. سنعود قريباً، يمكنك المحاولة لاحقاً.</string>
     <string name="settings_title">الإعدادات</string>
     <string name="settings_group_contrib">مساهماتي</string>
     <string name="settings_group_privacy">الخصوصية والأمان</string>

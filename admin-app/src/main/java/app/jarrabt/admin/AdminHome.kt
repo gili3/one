@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.auth.AccountScreen
+import app.jarrabt.data.systemSections
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
 import app.jarrabt.data.DashboardCard
@@ -91,6 +92,7 @@ fun AdminHome(
     val context = LocalContext.current
 
     fun can(perm: String) = session.isSuperAdmin || perm in session.perms
+    val sysSections = systemSections(session.isSuperAdmin, session.perms.toSet())
     val tabs = buildList {
         add(Tab.HOME)
         if (can("experiences.moderate")) add(Tab.MODERATION)
@@ -98,7 +100,7 @@ fun AdminHome(
         if (can("places.write")) add(Tab.PLACES)
         if (can("events.write")) add(Tab.EVENTS)
         if (can("taxonomy.write")) add(Tab.TAXONOMY)
-        if (can("audit.read") || session.isSuperAdmin) add(Tab.SYSTEM)
+        if (sysSections.isNotEmpty()) add(Tab.SYSTEM)
         add(Tab.ACCOUNT)
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -200,7 +202,10 @@ fun AdminHome(
                 Tab.TAXONOMY -> TaxonomyTab(ui) { collection, id, name, active, order ->
                     vm.saveTaxon(collection, session.uid, id, name, active, order)
                 }
-                Tab.SYSTEM -> SystemTab(canAudit = can("audit.read"), canManageRoles = session.isSuperAdmin)
+                Tab.SYSTEM -> SystemTab(
+                    sections = sysSections, staffUid = session.uid,
+                    onOpenTaxonomy = { tabIndex(Tab.TAXONOMY).takeIf { it >= 0 }?.let { index = it } },
+                )
                 Tab.ACCOUNT -> AccountScreen(session = session, vm = authVm, showAdminInfo = true)
             }
         }

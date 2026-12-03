@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             JarrabtTheme {
                 AuthGate(appName = stringResource(R.string.app_name), requireAdmin = false) { session, vm ->
-                    UserHome(session = session, authVm = vm)
+                    MaintenanceGate(isStaff = session.isAdmin) { UserHome(session = session, authVm = vm) }
                 }
             }
         }

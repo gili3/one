@@ -1,5 +1,7 @@
 package app.jarrabt.admin
 
+import app.jarrabt.data.ReportFilter
+import app.jarrabt.data.reportStatuses
 import app.jarrabt.auth.FUNCTIONS_REGION
 import app.jarrabt.data.Experience
 import app.jarrabt.data.toExperience
@@ -31,16 +33,20 @@ class ModerationRepository(
     // ---------------- reports ----------------
 
     /** Open reports (new + in review), newest first (index: status + createdAt). */
-    suspend fun reports(limit: Long = 50): List<Report> =
-        db.collection("reports").whereIn("status", listOf("new", "in_review"))
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit)
+    suspend fun reports(filter: ReportFilter = ReportFilter.OPEN, limit: Long = 50): List<Report> {
+        val statuses = reportStatuses(filter)
+        // Same composite index (status, createdAt↓) for the status filters; «الكل» only orders by createdAt (automatic single-field index).
+        val base = db.collection("reports").let { if (statuses != null) it.whereIn("status", statuses) else it }
+        return base.orderBy("createdAt", Query.Direction.DESCENDING).limit(limit)
             .get().await().documents.map { d ->
                 Report(
                     id = d.id, targetType = d.getString("targetType").orEmpty(), targetId = d.getString("targetId").orEmpty(),
                     reason = d.getString("reason").orEmpty(), details = d.getString("details").orEmpty(),
                     status = d.getString("status").orEmpty(), createdAtMillis = d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                    note = d.getString("note").orEmpty(),
                 )
             }
+    }
 
     /** Best-effort preview of what was reported; null when the role cannot read it or it no longer exists. */
     suspend fun target(type: String, id: String): ReportTarget? = runCatching {
@@ -85,7 +91,7 @@ class ModerationRepository(
 
 data class Report(
     val id: String, val targetType: String, val targetId: String, val reason: String,
-    val details: String, val status: String, val createdAtMillis: Long,
+    val details: String, val status: String, val createdAtMillis: Long, val note: String = "",
 )
 
 data class ReportTarget(val preview: String, val authorId: String?, val authorName: String?)
