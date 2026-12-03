@@ -1,6 +1,21 @@
 package app.jarrabt.user
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -84,38 +99,43 @@ fun SearchScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.tab_discover), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-            OutlinedTextField(
-                value = ui.query,
-                onValueChange = vm::setQuery,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (ui.query.isNotEmpty()) {
-                        IconButton(onClick = { vm.setQuery("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-            )
-        }
+    var sheetOpen by remember { mutableStateOf(false) }
+    // Open-now and sort apply to places only; the city applies to both. With nothing to choose, the button is not shown.
+    val showFilterButton = ui.scope == SearchScope.PLACES || ui.cities.size > 1
 
-        if (ui.cities.size > 1) {
-            LazyRow(Modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ui.cities, key = { "city_" + it.id }) { c ->
-                    SearchChip(selected = ui.cityId == c.id, label = c.name, onClick = { vm.selectCity(c.id) })
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.tab_discover), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = ui.query,
+                    onValueChange = vm::setQuery,
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(24.dp),
+                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (ui.query.isNotEmpty()) {
+                            IconButton(onClick = { vm.setQuery("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear))
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                )
+                if (showFilterButton) {
+                    FilterButton(count = ui.activeFilterCount, onClick = { sheetOpen = true })
                 }
             }
         }
 
-        LazyRow(Modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One slim strip of categories; city, open-now and sort live behind the filter button next to the search field.
+        LazyRow(
+            Modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             item(key = "chip_all") {
                 SearchChip(selected = ui.scope == SearchScope.PLACES && ui.categoryId == null, label = stringResource(R.string.chip_all), onClick = vm::selectAll)
             }
@@ -124,31 +144,6 @@ fun SearchScreen(
             }
             items(ui.categories, key = { "cat_" + it.id }) { c ->
                 SearchChip(selected = ui.scope == SearchScope.PLACES && ui.categoryId == c.id, label = c.name, onClick = { vm.selectCategory(c.id) })
-            }
-        }
-
-        // Open-now / rating / distance apply to places only.
-        if (ui.scope == SearchScope.PLACES) {
-            LazyRow(Modifier.padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "chip_open") {
-                    SearchChip(selected = ui.openNow, label = stringResource(R.string.search_open_now), onClick = vm::toggleOpenNow)
-                }
-                item(key = "chip_top") {
-                    SearchChip(selected = ui.sort == SearchSort.TOP, label = stringResource(R.string.sort_top), onClick = vm::selectTopRated)
-                }
-                item(key = "chip_nearest") {
-                    SearchChip(
-                        selected = ui.sort == SearchSort.NEAREST,
-                        label = stringResource(R.string.search_nearest),
-                        loading = ui.locating,
-                        onClick = {
-                            if (!ui.locating) {
-                                vm.selectNearest()
-                                if (!ui.hasLocation) location.ask()
-                            }
-                        },
-                    )
-                }
             }
         }
 
@@ -220,6 +215,78 @@ fun SearchScreen(
             }
         }
     }
+
+    if (sheetOpen && showFilterButton) {
+        FiltersSheet(
+            ui = ui, vm = vm,
+            onNearest = {
+                if (!ui.locating) {
+                    vm.selectNearest()
+                    if (!ui.hasLocation) location.ask()
+                }
+            },
+            onDismiss = { sheetOpen = false },
+        )
+    }
+}
+
+/** Round outlined button beside the search field; a small badge counts the filters that are on. */
+@Composable
+private fun FilterButton(count: Int, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.5.dp, if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.size(52.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+                Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.filters_title), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+/** City / open now / sort. Every tap applies at once; the button only closes the sheet and shows how many results there are. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FiltersSheet(ui: SearchUi, vm: SearchViewModel, onNearest: () -> Unit, onDismiss: () -> Unit) {
+    val placesScope = ui.scope == SearchScope.PLACES
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.filters_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+            if (ui.cities.size > 1) {
+                FilterGroup(stringResource(R.string.filters_city)) {
+                    ui.cities.forEach { c -> SearchChip(selected = ui.cityId == c.id, label = c.name, onClick = { vm.selectCity(c.id) }) }
+                }
+            }
+            if (placesScope) {
+                FilterGroup(stringResource(R.string.filters_status)) {
+                    SearchChip(selected = ui.openNow, label = stringResource(R.string.search_open_now), onClick = vm::toggleOpenNow)
+                }
+                FilterGroup(stringResource(R.string.filters_sort)) {
+                    SearchChip(selected = ui.sort == SearchSort.TOP, label = stringResource(R.string.sort_top), onClick = vm::selectTopRated)
+                    SearchChip(selected = ui.sort == SearchSort.NEAREST, label = stringResource(R.string.search_nearest), loading = ui.locating, onClick = onNearest)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (placesScope) OutlinedButton(onClick = vm::resetPlaceFilters, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.filters_reset))
+                }
+                Button(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.filters_show, ui.resultCount))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(title: String, chips: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
+    }
 }
 
 @Composable
@@ -227,10 +294,10 @@ private fun CenteredMessage(text: String) {
     Text(text, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
 }
 
-/** Pill chip from the design; one shared look for Search and Map. */
+/** Slim pill chip from the design for the filter strips. */
 @Composable
 private fun SearchChip(selected: Boolean, label: String, onClick: () -> Unit, loading: Boolean = false) =
-    BrandChip(selected = selected, label = label, onClick = onClick, loading = loading)
+    BrandChip(selected = selected, label = label, onClick = onClick, loading = loading, compact = true)
 
 /**
  * Result row from the design: 72dp thumbnail, name, "category · distance · rating", then the open/closed line.

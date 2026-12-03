@@ -25,7 +25,7 @@ private val ChipShape = RoundedCornerShape(22.dp)
 
 /**
  * The design's filter pill (brand/BRAND.md): white with a #C9DAD6 outline, filled Deep Teal with light text when selected,
- * at least 44dp tall. Material's own FilterChip paints the selected state pale mint with a grey outline, which is off-brand.
+ * at least 44dp tall (36dp when [compact]). Material's own FilterChip paints the selected state pale mint with a grey outline, which is off-brand.
  */
 @Composable
 fun BrandChip(
@@ -34,23 +34,26 @@ fun BrandChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     loading: Boolean = false,
+    /** Slim variant (36dp) for filter strips that sit above a list; the default 44dp pill stays for stand-alone choices. */
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val minHeight = if (compact) 36.dp else 44.dp
     val outline = if (isSystemInDarkTheme()) colors.outline else JarrabtColors.ChipBorder
     Surface(
-        modifier = modifier.heightIn(min = 44.dp).clip(ChipShape).clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier.heightIn(min = minHeight).clip(ChipShape).clickable(role = Role.Button, onClick = onClick),
         shape = ChipShape,
         color = if (selected) colors.primary else colors.surfaceContainerLowest,
         contentColor = if (selected) colors.onPrimary else colors.onSurface,
         border = BorderStroke(1.5.dp, if (selected) colors.primary else outline),
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp),
+            Modifier.padding(horizontal = if (compact) 12.dp else 16.dp).heightIn(min = minHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.onPrimary.takeIf { selected } ?: colors.primary)
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (loading) CircularProgressIndicator(Modifier.size(if (compact) 14.dp else 16.dp), strokeWidth = 2.dp, color = colors.onPrimary.takeIf { selected } ?: colors.primary)
+            Text(label, style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

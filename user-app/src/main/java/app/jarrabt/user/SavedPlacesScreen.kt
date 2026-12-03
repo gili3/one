@@ -105,16 +105,16 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
             stringResource(R.string.sav_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
         )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrandChip(selected = ui.tab == SavedTab.PLACES, label = stringResource(R.string.sav_tab_places), onClick = { vm.selectTab(SavedTab.PLACES) })
-            BrandChip(selected = ui.tab == SavedTab.EVENTS, label = stringResource(R.string.sav_tab_events), onClick = { vm.selectTab(SavedTab.EVENTS) })
-            BrandChip(selected = ui.tab == SavedTab.GROUPS, label = stringResource(R.string.sav_tab_groups), onClick = { vm.selectTab(SavedTab.GROUPS) })
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BrandChip(selected = ui.tab == SavedTab.PLACES, label = stringResource(R.string.sav_tab_places), onClick = { vm.selectTab(SavedTab.PLACES) }, compact = true)
+            BrandChip(selected = ui.tab == SavedTab.EVENTS, label = stringResource(R.string.sav_tab_events), onClick = { vm.selectTab(SavedTab.EVENTS) }, compact = true)
+            BrandChip(selected = ui.tab == SavedTab.GROUPS, label = stringResource(R.string.sav_tab_groups), onClick = { vm.selectTab(SavedTab.GROUPS) }, compact = true)
         }
 
         LazyColumn(
-            Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (ui.tab) {
                 SavedTab.PLACES -> {
@@ -128,10 +128,10 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
                     }
                     if (ui.hits.size > 1 || ui.sort == SavedSort.NEAREST || ui.locating) item(key = "sort") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BrandChip(selected = ui.sort == SavedSort.RECENT, label = stringResource(R.string.sav_sort_recent), onClick = vm::selectRecent)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BrandChip(selected = ui.sort == SavedSort.RECENT, label = stringResource(R.string.sav_sort_recent), onClick = vm::selectRecent, compact = true)
                                 BrandChip(
-                                    selected = ui.sort == SavedSort.NEAREST, label = stringResource(R.string.search_nearest), loading = ui.locating,
+                                    selected = ui.sort == SavedSort.NEAREST, label = stringResource(R.string.search_nearest), loading = ui.locating, compact = true,
                                     onClick = { vm.selectNearest(); if (ui.origin == null) location.ask() },
                                 )
                             }

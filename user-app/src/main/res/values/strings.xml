@@ -46,6 +46,14 @@
     <string name="nearby_count">%1$d مكان ضمن النطاق</string>
     <string name="nearby_empty">لا توجد أماكن ضمن هذا النطاق</string>
     <string name="btn_view_details">عرض التفاصيل</string>
+    <string name="filters_title">فلاتر</string>
+    <string name="filters_city">المدينة</string>
+    <string name="filters_status">الحالة</string>
+    <string name="filters_sort">الترتيب</string>
+    <string name="filters_reset">إعادة ضبط</string>
+    <string name="filters_show">عرض النتائج (%d)</string>
+    <string name="map_my_location">موقعي</string>
+    <string name="map_locate_failed">تعذّر تحديد موقعك. تأكد من السماح بالوصول للموقع وتفعيل خدمة الموقع.</string>
     <string name="btn_close">إغلاق</string>
     <string name="btn_ok">موافق</string>
     <string name="btn_cancel">إلغاء</string>
@@ -114,9 +122,6 @@
     <string name="map_latest_experiences">آخر التجارب</string>
     <string name="home_hello">مرحباً %1$s</string>
     <string name="home_tagline">اكتشف .. استمتع .. شارك</string>
-    <string name="home_share_title">شاركنا تجربتك</string>
-    <string name="home_share_body">اختر مكاناً وأضف تقييمك وصورك</string>
-    <string name="home_share_btn">ابحث عن مكان</string>
     <string name="home_top">الأعلى تقييماً</string>
     <string name="home_nearby">قريب منك</string>
     <string name="home_nearby_need">اسمح بالوصول إلى موقعك لنعرض لك الأماكن القريبة</string>

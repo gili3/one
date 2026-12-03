@@ -2,6 +2,7 @@ package app.jarrabt.user
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,6 +146,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
     }
     var mapLoaded by remember { mutableStateOf(false) }
     var pendingRadius by remember { mutableIntStateOf(0) }
+    var pendingLocate by remember { mutableStateOf(false) }
 
     val categoryNames = ui.categories.associate { it.id to it.name }
     // Logos/photos as markers: items are rebuilt once the images arrive so the clusterer redraws them.
@@ -165,10 +170,38 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
         }
     }
 
+    // «موقعي»: centers the camera on the user's position; says so when there is none (denied permission, location off).
+    fun locateMe() {
+        val failed = { Toast.makeText(context, context.getString(R.string.map_locate_failed), Toast.LENGTH_SHORT).show() }
+        try {
+            locationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                .addOnSuccessListener { loc ->
+                    if (loc != null) scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 15f)) }
+                    else failed()
+                }
+                .addOnFailureListener { failed() }
+        } catch (_: SecurityException) {
+            failed()
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasLocation = result.values.any { it }
         if (pendingRadius != 0) runNearby(pendingRadius, hasLocation)
+        if (pendingLocate) {
+            if (hasLocation) locateMe()
+            else Toast.makeText(context, context.getString(R.string.map_locate_failed), Toast.LENGTH_SHORT).show()
+        }
         pendingRadius = 0
+        pendingLocate = false
+    }
+
+    fun onLocate() {
+        if (hasLocation) locateMe()
+        else {
+            pendingLocate = true
+            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
     }
 
     fun onRadius(radius: Int) {
@@ -211,7 +244,8 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = camera,
             properties = MapProperties(isMyLocationEnabled = hasLocation),
-            uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = hasLocation, mapToolbarEnabled = false),
+            // The built-in location button sits top-right, under the search and filter panels where it cannot be tapped: replaced by our own below.
+            uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false),
             onMapLoaded = { mapLoaded = true },
             onMapClick = { focus.clearFocus(); vm.select(null) },
         ) {
@@ -316,6 +350,15 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
 
         // Bottom: selected place sheet, or the "around here" controls.
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!ui.searching) {
+                // Always the first thing above the bottom sheet, so it never hides behind the place card or the Google logo.
+                val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Alignment.Start else Alignment.End
+                MapPanel(Modifier.align(side), shape = CircleShape) {
+                    IconButton(onClick = { onLocate() }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.map_my_location), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
             if (ui.loading) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             ui.error?.let { err ->
                 MapPanel(shape = MaterialTheme.shapes.medium) {

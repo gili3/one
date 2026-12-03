@@ -61,6 +61,9 @@ data class SearchUi(
     val showsEventsSection: Boolean
         get() = scope == SearchScope.EVENTS || (categoryId == null && query.isNotBlank())
     val resultCount: Int get() = hits.size + events.size
+    /** Filters that are on and live behind the filter button: «مفتوح الآن» and «الأقرب». */
+    val activeFilterCount: Int
+        get() = if (scope == SearchScope.PLACES) (if (openNow) 1 else 0) + (if (sort == SearchSort.NEAREST) 1 else 0) else 0
     val hasActiveFilters: Boolean
         get() = query.isNotBlank() || openNow || categoryId != null || scope != SearchScope.PLACES
 }
@@ -185,6 +188,11 @@ class SearchViewModel(private val repo: PlacesRepository, private val eventsRepo
     /** Only a user-requested attempt shows the message; the silent fetch on opening stays quiet. */
     fun locationUnavailable() {
         _ui.update { if (it.locating) it.copy(locating = false, locationFailed = true, sort = SearchSort.TOP) else it }
+    }
+
+    fun resetPlaceFilters() {
+        _ui.update { it.copy(openNow = false, sort = SearchSort.TOP, locating = false, locationFailed = false) }
+        recompute()
     }
 
     fun clearFilters() {

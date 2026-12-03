@@ -17,11 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,7 +50,7 @@ import coil3.compose.AsyncImage
 import java.util.Locale
 import java.util.TimeZone
 
-/** Home tab (design page 1: الرئيسية). Greeting, search entry, share card, nearby places (location), upcoming events, top-rated places. */
+/** Home tab (design page 1: الرئيسية). Greeting, search entry, nearby places (location), upcoming events, top-rated places. */
 @Composable
 fun HomeScreen(
     userName: String,
@@ -64,7 +64,18 @@ fun HomeScreen(
     // Already allowed earlier: fetch silently. Never prompts on its own; the user taps the card for that.
     LaunchedEffect(Unit) { if (ui.nearby == null) location.locateIfAllowed() }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Endless list: when the last items come into view the next page of top-rated places is read.
+    val listState = rememberLazyListState()
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(nearEnd, ui.top.size, ui.loading, ui.loadingMore, ui.topEndReached) { if (nearEnd) vm.loadMore() }
+
+    LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (userName.isNotBlank()) {
@@ -74,7 +85,6 @@ fun HomeScreen(
                 SearchEntry(onClick = onSearch)
             }
         }
-        item { ShareCard(onClick = onSearch) }
 
         item { Text(stringResource(R.string.home_nearby), style = MaterialTheme.typography.titleMedium) }
         item {
@@ -121,6 +131,11 @@ fun HomeScreen(
                     ui.failed -> {
                         Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
                         OutlinedButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+                    }
+                    ui.loadingMore -> CircularProgressIndicator()
+                    ui.loadMoreFailed -> {
+                        Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = { vm.loadMore(manual = true) }) { Text(stringResource(R.string.retry)) }
                     }
                     ui.top.isEmpty() -> Text(stringResource(R.string.empty_places))
                 }
@@ -212,21 +227,6 @@ private fun SearchEntry(onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Outlined.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.search_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ShareCard(onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.home_share_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
-            Text(stringResource(R.string.home_share_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
-            Button(
-                onClick = onClick,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.home_share_btn)) }
         }
     }
 }
