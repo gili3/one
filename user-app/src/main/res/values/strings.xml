@@ -30,6 +30,8 @@
     <string name="photos_visitors_empty">لا توجد صور من الزوار بعد</string>
     <string name="reviews_approved_note">المتوسط محسوب من التجارب المعتمدة فقط.</string>
     <string name="place_hours_title">ساعات العمل</string>
+    <string name="place_day_closed">مغلق</string>
+    <string name="place_day_24h">24 ساعة</string>
     <string name="btn_save_place">حفظ المكان</string>
     <string name="btn_unsave_place">إزالة من المحفوظات</string>
     <string name="guest_cant_save">سجّل الدخول لحفظ الأماكن</string>

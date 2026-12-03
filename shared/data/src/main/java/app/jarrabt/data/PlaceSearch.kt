@@ -46,7 +46,7 @@ fun searchPlaceOf(place: Place, categoryName: String): SearchPlace {
     return SearchPlace(
         place = place,
         categoryName = categoryName,
-        hours = parseOpeningHours(place.workingHours),
+        hours = place.openingHours(),
         nameNorm = name,
         haystack = listOf(name, categoryName, place.address, place.description).joinToString(" ") { normalizeArabic(it) },
     )

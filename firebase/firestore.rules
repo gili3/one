@@ -97,6 +97,8 @@ service cloud.firestore {
         && (!('logoUrl' in d) || (d.logoUrl is string && d.logoUrl.size() <= 1000))
         && (!('coverUrl' in d) || (d.coverUrl is string && d.coverUrl.size() <= 1000))
         && (!('tags' in d) || (d.tags is list && d.tags.size() <= 5))
+        && (!('workingHours' in d) || (d.workingHours is string && d.workingHours.size() <= 400))
+        && (!('schedule' in d) || (d.schedule is map && d.schedule.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7'])))
         && d.status in ['active', 'archived', 'draft']
         && d.lastModifiedBy == request.auth.uid
         && d.updatedAt == request.time;
@@ -108,7 +110,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['name', 'categoryId', 'cityId', 'lat', 'lng', 'geohash', 'photos', 'status',
                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                                'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'tags', 'status', 'featured',
+                                                'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'schedule', 'tags', 'status', 'featured',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == 0 && request.resource.data.ratingCount == 0
         && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
@@ -118,7 +120,7 @@ service cloud.firestore {
       // or a missing rating field) can still be edited. Ratings/createdAt can never be touched by clients.
       allow update: if hasPerm('places.write')
         && changedKeys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
-                                  'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'tags', 'status', 'featured',
+                                  'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'schedule', 'tags', 'status', 'featured',
                                   'updatedAt', 'lastModifiedBy'])
         && validPlaceBody(request.resource.data);
       allow delete: if hasPerm('places.delete');

@@ -17,7 +17,10 @@ data class PlaceDraft(
     val description: String,
     val address: String,
     val phone: String,
+    /** Free-text hours, kept only for places without a structured [schedule] (legacy). */
     val workingHours: String = "",
+    /** Structured weekly hours; when set, `workingHours` is derived from it at save time. null = not specified. */
+    val schedule: WeeklySchedule? = null,
     val lat: Double,
     val lng: Double,
     val status: String,
@@ -74,7 +77,7 @@ class AdminRepository(
             "description" to draft.description.trim(),
             "address" to draft.address.trim(),
             "phone" to draft.phone.trim(),
-            "workingHours" to draft.workingHours.trim(),
+            "workingHours" to (draft.schedule?.toText() ?: draft.workingHours.trim()),
             "tags" to parsePlaceTags(formatPlaceTags(draft.tags)),
             "lat" to draft.lat,
             "lng" to draft.lng,
@@ -87,6 +90,11 @@ class AdminRepository(
             "updatedAt" to FieldValue.serverTimestamp(),
             "lastModifiedBy" to uid,
         )
+        if (draft.schedule != null) {
+            data["schedule"] = draft.schedule.toFirestore()
+        } else if (draft.id != null) {
+            data["schedule"] = FieldValue.delete() // staff turned structured hours off
+        }
         if (draft.id == null) {
             data["ratingAvg"] = 0
             data["ratingCount"] = 0

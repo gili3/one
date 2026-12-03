@@ -2,7 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
 
 let env;
 const PLACE = { name: 'مقهى النيل', categoryId: 'cafe', cityId: 'khartoum', lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
@@ -63,6 +63,22 @@ test('place saveCount is function-only: staff and users cannot change it on upda
   await assertSucceeds(updateDoc(doc(staff(['places.write']), 'places/p1'), { tags: ['مقهى'], ...meta }));
   await assertFails(updateDoc(doc(staff(['places.write']), 'places/p1'), { saveCount: 5, ...meta }));
   await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { tags: ['x'], ...meta }));
+});
+const SCHEDULE = () => Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [String(d), { on: d !== 6, from: 540, to: 1380 }]));
+test('place schedule: staff stores a 7-day map and the derived text; stray day keys, non-map and long text are rejected', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  await assertSucceeds(setDoc(doc(staff(['places.write']), 'places/s1'), { ...base, schedule: SCHEDULE(), workingHours: 'السبت–الخميس 9 ص–11 م، الجمعة مغلق' }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/s2'), { ...base, schedule: { ...SCHEDULE(), '8': { on: true, from: 0, to: 60 } } }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/s3'), { ...base, schedule: 'always' }));
+  await assertFails(setDoc(doc(staff(['places.write']), 'places/s4'), { ...base, workingHours: 'x'.repeat(401) }));
+  await assertFails(setDoc(doc(as('u1'), 'places/s5'), { ...base, schedule: SCHEDULE(), lastModifiedBy: 'u1' }));
+});
+test('place schedule: staff can update it and delete it again; users cannot', async () => {
+  const meta = { updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  const db = staff(['places.write']);
+  await assertSucceeds(updateDoc(doc(db, 'places/p1'), { schedule: SCHEDULE(), workingHours: 'يومياً 9 ص–11 م', ...meta }));
+  await assertSucceeds(updateDoc(doc(db, 'places/p1'), { schedule: deleteField(), workingHours: '', ...meta }));
+  await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { schedule: SCHEDULE(), updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
 });
 test('staff without permission cannot write places', async () => {
   const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };

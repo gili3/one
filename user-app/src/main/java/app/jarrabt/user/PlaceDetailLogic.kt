@@ -1,6 +1,9 @@
 package app.jarrabt.user
 
 import app.jarrabt.data.OpenStatus
+import app.jarrabt.data.Place
+import app.jarrabt.data.hoursText
+import app.jarrabt.data.openingHours
 import app.jarrabt.data.openStatusOf
 import java.util.TimeZone
 
@@ -22,6 +25,38 @@ fun placeStatusLine(workingHours: String, nowMillis: Long, zone: TimeZone): Plac
         is OpenStatus.Open -> PlaceStatusLine(PlaceStatusKind.OPEN, hours)
         OpenStatus.Closed -> PlaceStatusLine(PlaceStatusKind.CLOSED, hours)
         OpenStatus.Unknown -> PlaceStatusLine(PlaceStatusKind.HOURS_ONLY, hours)
+    }
+}
+
+/**
+ * Same line for a place: structured hours (set by staff in the Manage app) decide open/closed exactly; places that only
+ * have free text fall back to the conservative parser.
+ */
+fun placeStatusLineOf(place: Place, nowMillis: Long, zone: TimeZone): PlaceStatusLine {
+    val schedule = place.schedule ?: return placeStatusLine(place.workingHours, nowMillis, zone)
+    val text = place.hoursText()
+    if (text.isEmpty()) return PlaceStatusLine(PlaceStatusKind.NONE, "")
+    return when (place.openingHours()?.statusAt(nowMillis, zone) ?: OpenStatus.Unknown) {
+        is OpenStatus.Open -> PlaceStatusLine(PlaceStatusKind.OPEN, text)
+        OpenStatus.Closed -> PlaceStatusLine(PlaceStatusKind.CLOSED, text)
+        OpenStatus.Unknown -> PlaceStatusLine(PlaceStatusKind.HOURS_ONLY, text)
+    }
+}
+
+/** One row of the weekly table on the overview tab: the day's name and its hours text, or null hours when closed. */
+data class DayRow(val dayOfWeek: Int, val dayName: String, val hours: String?, val aroundTheClock: Boolean, val isToday: Boolean)
+
+/** Rows in the design's week order (Saturday first); empty when the place has no structured schedule. */
+fun weeklyRows(place: Place, today: Int): List<DayRow> {
+    val schedule = place.schedule ?: return emptyList()
+    return app.jarrabt.data.WEEK_ORDER.map { d ->
+        val h = schedule.day(d)
+        val text = when {
+            !h.open -> null
+            h.aroundTheClock -> ""
+            else -> "${app.jarrabt.data.formatClock(h.openMin)} – ${app.jarrabt.data.formatClock(h.closeMin)}"
+        }
+        DayRow(d, app.jarrabt.data.ARABIC_DAY_NAMES.getValue(d), text, h.aroundTheClock, d == today)
     }
 }
 

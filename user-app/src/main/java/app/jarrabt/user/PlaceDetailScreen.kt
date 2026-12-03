@@ -224,7 +224,7 @@ private fun InfoPill(text: String) {
 private fun StatusLine(place: Place) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000L); now = System.currentTimeMillis() } }
-    val line = remember(place.workingHours, now / 60_000L) { placeStatusLine(place.workingHours, now, TimeZone.getDefault()) }
+    val line = remember(place.workingHours, place.schedule, now / 60_000L) { placeStatusLineOf(place, now, TimeZone.getDefault()) }
     when (line.kind) {
         PlaceStatusKind.NONE -> Unit
         PlaceStatusKind.OPEN -> Text(
@@ -241,6 +241,28 @@ private fun StatusLine(place: Place) {
 
 // ------------------------------------------------------------------ نظرة عامة
 
+/** The week as rows (design order, Saturday first); today's row is emphasised. Closed days say so. */
+@Composable
+private fun WeeklyHoursTable(rows: List<DayRow>) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        rows.forEach { r ->
+            val weight = if (r.isToday) FontWeight.ExtraBold else FontWeight.Normal
+            Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(r.dayName, fontWeight = weight, modifier = Modifier.weight(1f))
+                Text(
+                    when {
+                        r.hours == null -> stringResource(R.string.place_day_closed)
+                        r.aroundTheClock -> stringResource(R.string.place_day_24h)
+                        else -> r.hours
+                    },
+                    fontWeight = weight,
+                    color = if (r.hours == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun OverviewTab(place: Place, context: android.content.Context) {
     if (place.description.isNotBlank()) Text(place.description)
@@ -250,7 +272,11 @@ private fun OverviewTab(place: Place, context: android.content.Context) {
             Text(place.address)
         }
     }
-    if (place.workingHours.isNotBlank()) {
+    val weekly = remember(place.schedule) { weeklyRows(place, java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)) }
+    if (weekly.isNotEmpty()) {
+        Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        WeeklyHoursTable(weekly)
+    } else if (place.workingHours.isNotBlank()) {
         Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text(place.workingHours)
     }

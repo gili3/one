@@ -29,6 +29,16 @@
     <string name="f_tags">وسوم المكان (مثال: عائلي، هادئ)</string>
     <string name="f_tags_hint">حتى %1$d وسوم، تفصل بينها فاصلة، وتظهر في صفحة المكان</string>
     <string name="f_hours">ساعات العمل (مثال: السبت–الخميس ٩ص–١٠م)</string>
+    <string name="hours_title">ساعات العمل</string>
+    <string name="hours_structured">تحديد الساعات لكل يوم</string>
+    <string name="hours_to">إلى</string>
+    <string name="hours_closed">مغلق</string>
+    <string name="hours_open_time">وقت الفتح، %1$s</string>
+    <string name="hours_close_time">وقت الإغلاق، %1$s</string>
+    <string name="hours_copy_to_open">تعميم ساعات %1$s على الأيام المفتوحة</string>
+    <string name="hours_preview">تظهر للزوار: %1$s</string>
+    <string name="hours_need_one_day">اختر يوماً مفتوحاً واحداً على الأقل أو أوقف تحديد الساعات.</string>
+    <string name="err_hours_invalid">ساعات العمل غير صحيحة: تحقق من أوقات الفتح والإغلاق.</string>
     <string name="f_category">التصنيف</string>
     <string name="f_city">المدينة</string>
     <string name="f_status">الحالة</string>

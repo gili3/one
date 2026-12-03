@@ -22,7 +22,7 @@ data class Place(
     /** Official cover image (staff only). Empty when none. */
     val coverUrl: String = "",
     val phone: String,
-    /** Free text, e.g. "السبت–الخميس 9ص–10م". Empty when unknown. */
+    /** Free text, e.g. "السبت–الخميس 9ص–10م". Derived from [schedule] when staff set one; read hours through [openingHours]/[hoursText]. */
     val workingHours: String = "",
     val status: String,
     val featured: Boolean,
@@ -34,6 +34,8 @@ data class Place(
     val tags: List<String> = emptyList(),
     /** How many users saved this place; maintained by the `onSavedPlaceWritten` Function, never by clients. */
     val saveCount: Long = 0L,
+    /** Structured weekly hours set by staff (design page 5); null for older places that only have [workingHours] text. */
+    val schedule: WeeklySchedule? = null,
 )
 
 enum class PlaceSort { TOP, NEWEST }
@@ -71,5 +73,6 @@ fun DocumentSnapshot.toPlace(): Place? {
         }.orEmpty(),
         tags = (get("tags") as? List<*>)?.filterIsInstance<String>().orEmpty(),
         saveCount = getLong("saveCount") ?: 0L,
+        schedule = parseSchedule(get("schedule")),
     )
 }

@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import app.jarrabt.data.Place
 import app.jarrabt.data.MAX_PLACE_TAGS
 import app.jarrabt.data.PlaceDraft
+import app.jarrabt.data.decodeSchedule
+import app.jarrabt.data.encode
 import app.jarrabt.data.formatPlaceTags
 import app.jarrabt.data.parsePlaceTags
 import app.jarrabt.data.Taxon
@@ -109,6 +111,9 @@ fun PlaceFormScreen(
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var address by rememberSaveable { mutableStateOf(initial?.address.orEmpty()) }
     var phone by rememberSaveable { mutableStateOf(initial?.phone.orEmpty()) }
+    // Structured weekly hours (design page 5) are kept as a string so they survive rotation; "" = structured hours off.
+    var scheduleCode by rememberSaveable { mutableStateOf(initial?.schedule?.encode().orEmpty()) }
+    val schedule = remember(scheduleCode) { decodeSchedule(scheduleCode) }
     var hours by rememberSaveable { mutableStateOf(initial?.workingHours.orEmpty()) }
     var tagsText by rememberSaveable { mutableStateOf(formatPlaceTags(initial?.tags.orEmpty())) }
     // Location comes from the map picker. A stored (0, 0) means "never set" (the model's default), not a real place.
@@ -182,7 +187,11 @@ fun PlaceFormScreen(
             phone, { phone = it }, label = { Text(stringResource(R.string.f_phone)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(hours, { hours = it }, label = { Text(stringResource(R.string.f_hours)) }, minLines = 1, maxLines = 3, modifier = Modifier.fillMaxWidth())
+        WorkingHoursEditor(
+            schedule = schedule, legacyText = hours,
+            onScheduleChange = { scheduleCode = it?.encode().orEmpty() },
+            onLegacyChange = { hours = it },
+        )
         OutlinedTextField(
             tagsText, { tagsText = it }, label = { Text(stringResource(R.string.f_tags)) },
             supportingText = { Text(stringResource(R.string.f_tags_hint, MAX_PLACE_TAGS)) },
@@ -254,6 +263,7 @@ fun PlaceFormScreen(
                 val draft = PlaceDraft(
                     id = initial?.id, name = name, categoryId = categoryId, cityId = cityId,
                     description = description, address = address, phone = phone, workingHours = hours,
+                    schedule = schedule,
                     lat = lat ?: Double.NaN,
                     lng = lng ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,

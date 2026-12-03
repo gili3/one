@@ -4,8 +4,8 @@ import java.util.Calendar
 import java.util.TimeZone
 
 // Pure Kotlin (no Android types) so it is unit-tested on the JVM.
-// `Place.workingHours` is still free text until the structured-hours work of design page 5, so this parser
-// is deliberately conservative: text it cannot read with confidence yields `null` / [OpenStatus.Unknown]
+// Places saved from the structured editor carry a `schedule` (see WeeklySchedule.kt); older places only have the
+// free text `Place.workingHours`, so this parser stays for them and is deliberately conservative: text it cannot read with confidence yields `null` / [OpenStatus.Unknown]
 // instead of a guess. A wrong "open now" is worse than no label.
 
 /** One opening interval in minutes from midnight; [closeMin] is above 1440 when the interval runs past midnight. */

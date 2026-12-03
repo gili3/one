@@ -89,6 +89,8 @@ class AdminViewModel(private val repo: AdminRepository) : ViewModel() {
         if (draft.categoryId.isBlank() || draft.cityId.isBlank() ||
             draft.lat !in -90.0..90.0 || draft.lng !in -180.0..180.0
         ) { _ui.update { it.copy(error = R.string.err_invalid) }; return }
+        if (draft.schedule?.isValid == false) { _ui.update { it.copy(error = R.string.err_hours_invalid) }; return }
+        if (draft.workingHours.length > MAX_HOURS_TEXT) { _ui.update { it.copy(error = R.string.err_hours_invalid) }; return }
         val appContext = context.applicationContext
         viewModelScope.launch {
             _ui.update { it.copy(busy = true, error = null, errorDetail = null, info = null) }
