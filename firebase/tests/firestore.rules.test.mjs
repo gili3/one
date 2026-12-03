@@ -222,6 +222,8 @@ test('only the author can delete an experience', async () => {
 // ---------- saved places, blocks, likes ----------
 test('saved places: private to the owner, owner must be verified to add', async () => {
   const data = () => ({ placeId: 'p1', createdAt: serverTimestamp() });
+  // The seed already holds users/u1/savedPlaces/p1, so a client setDoc would be an *update* (only groupIds may change). Remove it to test creation.
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'users/u1/savedPlaces/p1')); });
   await assertSucceeds(setDoc(doc(as('u1'), 'users/u1/savedPlaces/p1'), data()));
   await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'users/u1/savedPlaces/p1'), data()));
   await assertFails(setDoc(doc(as('u2'), 'users/u1/savedPlaces/p1'), data()));
