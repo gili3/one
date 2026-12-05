@@ -1,0 +1,34 @@
+name: Bootstrap locks (one-time)
+
+# Run once, download the artifact, commit its files at the same paths, then delete this workflow.
+# After that, switch .github/actions/setup-android to ./gradlew and CI uses npm ci.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-android
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - run: gradle wrapper --gradle-version 8.14.3 --distribution-type bin
+      - run: |
+          npm --prefix firebase install --package-lock-only
+          npm --prefix firebase/functions install --package-lock-only
+      - uses: actions/upload-artifact@v5
+        with:
+          name: locks-and-wrapper
+          if-no-files-found: error
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/gradle-wrapper.jar
+            gradle/wrapper/gradle-wrapper.properties
+            firebase/package-lock.json
+            firebase/functions/package-lock.json
