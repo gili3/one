@@ -1,0 +1,34 @@
+name: Set Super Admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: 'Email of the account (must have signed in to the app once)'
+        required: true
+      confirm:
+        description: 'Type the same e-mail again to confirm granting Super Admin (full control of the platform)'
+        required: true
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Install
+        run: npm --prefix firebase/functions install
+      - name: Grant Super Admin
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
+          EMAIL: ${{ github.event.inputs.email }}
+          CONFIRM: ${{ github.event.inputs.confirm }}
+          GRANTED_BY: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase/functions
+          node scripts/set-super-admin.js "$EMAIL" "$CONFIRM"

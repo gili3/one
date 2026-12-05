@@ -1,0 +1,107 @@
+name: Build apps (release)
+
+# Release builds run only after "Test everything" passes (D11 / R-01).
+# Manual: choose the app, format, Firebase environment and version name.
+# A tag such as v1.2.0 builds both apps for production with versionName 1.2.0.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app to build
+        type: choice
+        options: [both, user-app, admin-app]
+        default: both
+      format:
+        description: Output format
+        type: choice
+        options: [apk + aab, apk, aab]
+        default: apk + aab
+      environment:
+        description: Firebase project the apps talk to (GitHub Environment with its own google-services secrets)
+        type: choice
+        options: [staging, production]
+        default: staging
+      version_name:
+        description: versionName such as 1.2.0 (empty = 0.1.0)
+        type: string
+        default: ''
+  push:
+    tags: ['v*']
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    # An Environment's own secrets replace the repository secrets of the same name, so production can point at its own Firebase project.
+    environment: ${{ inputs.environment || 'production' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON((inputs.app || 'both') == 'both' && '["user-app","admin-app"]' || format('["{0}"]', inputs.app)) }}
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version name
+        env:
+          INPUT_VERSION: ${{ inputs.version_name }}
+        run: |
+          V="$INPUT_VERSION"
+          if [ -z "$V" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          V="${V:-0.1.0}"
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'; then
+            echo "::error::Invalid version name '$V' (expected 1.2.3)"; exit 1
+          fi
+          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Inject Firebase config
+        env:
+          USER_JSON: ${{ secrets.USER_GOOGLE_SERVICES }}
+          ADMIN_JSON: ${{ secrets.ADMIN_GOOGLE_SERVICES }}
+        run: |
+          if [ "${{ matrix.app }}" = "user-app" ]; then DATA="$USER_JSON"; else DATA="$ADMIN_JSON"; fi
+          if [ -z "$DATA" ]; then echo "::error::Missing google-services secret for ${{ matrix.app }}"; exit 1; fi
+          echo "$DATA" | base64 -d > ${{ matrix.app }}/google-services.json
+
+      - name: Decode keystore
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KS" ]; then echo "::error::Missing KEYSTORE_BASE64 secret"; exit 1; fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release
+        env:
+          FORMAT: ${{ inputs.format }}
+        run: |
+          case "${FORMAT:-apk + aab}" in
+            "apk")  TASKS=":${{ matrix.app }}:assembleRelease" ;;
+            "aab")  TASKS=":${{ matrix.app }}:bundleRelease" ;;
+            *)      TASKS=":${{ matrix.app }}:assembleRelease :${{ matrix.app }}:bundleRelease" ;;
+          esac
+          gradle $TASKS --stacktrace
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.app }}-release
+          if-no-files-found: error
+          path: |
+            ${{ matrix.app }}/build/outputs/bundle/release/*.aab
+            ${{ matrix.app }}/build/outputs/apk/release/*.apk

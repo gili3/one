@@ -1,0 +1,72 @@
+name: Deploy Firebase
+
+# Publishing is its own step (D11 / R-01): it runs only after "Test everything" passes, never forces, and uses a pinned
+# firebase-tools version. Order matters: indexes first, then functions, then rules (see docs/PROJECT_EDIT_PROGRESS.md for each batch).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Firebase project to publish to (GitHub Environment with FIREBASE_SA and FIREBASE_PROJECT)
+        type: choice
+        options: [staging, production]
+        default: staging
+      step:
+        description: What to publish ('all' runs indexes, functions, rules, hosting in that order)
+        type: choice
+        options: [indexes, functions, rules, hosting, all]
+        default: indexes
+
+permissions:
+  contents: read
+
+# Never cancel a deploy that is already running.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+
+      - name: Pinned firebase-tools version
+        env:
+          V: ${{ vars.FIREBASE_TOOLS_VERSION }}
+        run: |
+          if [ -z "$V" ]; then
+            echo "::error::Set the repository variable FIREBASE_TOOLS_VERSION (Settings > Secrets and variables > Actions > Variables) to the latest stable version, from: npm view firebase-tools version"; exit 1
+          fi
+          echo "FT=$V" >> "$GITHUB_ENV"
+
+      - name: Refuse to publish placeholders
+        run: |
+          if grep -rn "CONTACT_EMAIL_HERE" firebase/hosting/public; then
+            echo "::error::Replace CONTACT_EMAIL_HERE first."; exit 1
+          fi
+
+      - name: Deploy
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
+          STEP: ${{ inputs.step }}
+        run: |
+          if [ -z "$SA_JSON" ] || [ -z "$PROJECT_ID" ]; then echo "::error::Missing FIREBASE_SA or FIREBASE_PROJECT for this environment"; exit 1; fi
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase
+          deploy() { npx --yes "firebase-tools@$FT" deploy --only "$1" --project "$PROJECT_ID" --non-interactive; }
+          case "$STEP" in
+            indexes)   deploy firestore:indexes ;;
+            functions) deploy functions ;;
+            rules)     deploy firestore:rules,storage ;;
+            hosting)   deploy hosting ;;
+            all)       deploy firestore:indexes; deploy functions; deploy firestore:rules,storage; deploy hosting ;;
+          esac
