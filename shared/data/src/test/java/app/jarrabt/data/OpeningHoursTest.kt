@@ -70,8 +70,9 @@ class OpeningHoursTest {
 
     @Test fun aroundTheClockButOneClosedDay() {
         val t = "على مدار الساعة، الجمعة مغلق"
-        assertEquals(OpenStatus.Open(null), status(t, 3, 12))
-        assertEquals(OpenStatus.Closed, status(t, 4, 12))
+        assertEquals(OpenStatus.Open(0), status(t, 3, 12))     // Thursday: open until midnight, Friday is closed
+        assertEquals(OpenStatus.Closed, status(t, 4, 12))      // Friday
+        assertEquals(OpenStatus.Open(null), status(t, 5, 12))  // Saturday, followed by another whole day
     }
 
     @Test fun explicitClosedDayOverridesEveryDay() {

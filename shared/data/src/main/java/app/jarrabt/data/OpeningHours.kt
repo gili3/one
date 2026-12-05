@@ -37,12 +37,19 @@ class OpeningHours internal constructor(private val slots: Map<Int, List<HoursSl
             .firstOrNull { it.closeMin > MINUTES_PER_DAY && minute < it.closeMin - MINUTES_PER_DAY }
             ?.let { return OpenStatus.Open((it.closeMin - MINUTES_PER_DAY) % MINUTES_PER_DAY) }
 
+        val tomorrow = if (day == Calendar.SATURDAY) Calendar.SUNDAY else day + 1
         slots[day].orEmpty()
             .firstOrNull { minute >= it.openMin && minute < it.closeMin }
-            ?.let { return OpenStatus.Open(it.closeMin % MINUTES_PER_DAY) }
+            ?.let {
+                // A whole day followed by another whole day has no closing time to show; before a closed day it closes at midnight.
+                if (isWholeDay(it) && slots[tomorrow].orEmpty().any(::isWholeDay)) return OpenStatus.Open(null)
+                return OpenStatus.Open(it.closeMin % MINUTES_PER_DAY)
+            }
 
         return OpenStatus.Closed
     }
+
+    private fun isWholeDay(slot: HoursSlot) = slot.openMin == 0 && slot.closeMin >= MINUTES_PER_DAY
 
     companion object {
         const val MINUTES_PER_DAY = 1440
