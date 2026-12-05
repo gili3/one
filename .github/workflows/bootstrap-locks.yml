@@ -12,12 +12,12 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: '8.14.3' }
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: '22' }
       - name: Gradle wrapper
         run: gradle wrapper --gradle-version 8.14.3 --distribution-type bin
@@ -25,7 +25,7 @@ jobs:
         run: |
           (cd firebase && npm install --package-lock-only)
           (cd firebase/functions && npm install --package-lock-only)
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: locks-and-wrapper
           if-no-files-found: error
