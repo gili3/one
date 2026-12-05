@@ -13,15 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-android
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: '22' }
       - run: gradle wrapper --gradle-version 8.14.3 --distribution-type bin
       - run: |
           npm --prefix firebase install --package-lock-only
           npm --prefix firebase/functions install --package-lock-only
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: locks-and-wrapper
           if-no-files-found: error

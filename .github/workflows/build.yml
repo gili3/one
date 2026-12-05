@@ -48,7 +48,7 @@ jobs:
       matrix:
         app: ${{ fromJSON((inputs.app || 'both') == 'both' && '["user-app","admin-app"]' || format('["{0}"]', inputs.app)) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Version name
         env:
@@ -92,7 +92,7 @@ jobs:
           esac
           gradle $TASKS --stacktrace
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.app }}-release
           if-no-files-found: error
