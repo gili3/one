@@ -1,0 +1,102 @@
+name: Build release
+
+# Manual: pick app, format, environment and version. Pushing a tag such as v1.2.0 builds both apps for production as 1.2.0.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App
+        type: choice
+        options: [both, user-app, admin-app]
+        default: both
+      format:
+        description: Output
+        type: choice
+        options: [apk + aab, apk, aab]
+        default: apk + aab
+      environment:
+        description: GitHub Environment (its secrets replace the repository ones)
+        type: choice
+        options: [staging, production]
+        default: staging
+      version_name:
+        description: versionName, e.g. 1.2.0 (empty = 0.1.0)
+        type: string
+        default: ''
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    with: { scope: android }
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment || 'production' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON((inputs.app || 'both') == 'both' && '["user-app","admin-app"]' || format('["{0}"]', inputs.app)) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Version name
+        env:
+          INPUT_VERSION: ${{ inputs.version_name }}
+        run: |
+          V="$INPUT_VERSION"
+          if [ -z "$V" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          V="${V:-0.1.0}"
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$' || { echo "::error::Invalid version name '$V' (expected 1.2.3)"; exit 1; }
+          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+
+      - uses: ./.github/actions/setup-android
+
+      - name: Firebase config and keystore
+        env:
+          APP: ${{ matrix.app }}
+          USER_JSON: ${{ secrets.USER_GOOGLE_SERVICES }}
+          ADMIN_JSON: ${{ secrets.ADMIN_GOOGLE_SERVICES }}
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ "$APP" = "user-app" ]; then DATA="$USER_JSON"; else DATA="$ADMIN_JSON"; fi
+          [ -n "$DATA" ] || { echo "::error::Missing google-services secret for $APP"; exit 1; }
+          [ -n "$KS" ] || { echo "::error::Missing KEYSTORE_BASE64 secret"; exit 1; }
+          echo "$DATA" | base64 -d > "$APP/google-services.json"
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          APP: ${{ matrix.app }}
+          FORMAT: ${{ inputs.format }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          LINK_HOST: ${{ vars.LINK_HOST }} # T24: bare domain of the shared links (not a secret); empty hides the share buttons
+        run: |
+          case "${FORMAT:-apk + aab}" in
+            apk) TASKS=":$APP:assembleRelease" ;;
+            aab) TASKS=":$APP:bundleRelease" ;;
+            *)   TASKS=":$APP:assembleRelease :$APP:bundleRelease" ;;
+          esac
+          ./gradlew $TASKS --stacktrace
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.app }}-release
+          if-no-files-found: error
+          path: |
+            ${{ matrix.app }}/build/outputs/bundle/release/*.aab
+            ${{ matrix.app }}/build/outputs/apk/release/*.apk

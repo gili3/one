@@ -1,0 +1,49 @@
+name: Set Super Admin
+
+# Grants full control of the platform. The account must have signed in to the app once.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Firebase project (GitHub Environment)
+        type: choice
+        options: [staging, production]
+        default: staging
+      email:
+        description: Account e-mail
+        required: true
+      confirm:
+        description: Type the same e-mail again to confirm
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Install
+        run: |
+          if [ -f firebase/functions/package-lock.json ]; then npm --prefix firebase/functions ci --omit=dev; else npm --prefix firebase/functions install --omit=dev; fi
+      - name: Grant
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
+          EMAIL: ${{ inputs.email }}
+          CONFIRM: ${{ inputs.confirm }}
+          GRANTED_BY: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase/functions
+          node scripts/set-super-admin.js "$EMAIL" "$CONFIRM"
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

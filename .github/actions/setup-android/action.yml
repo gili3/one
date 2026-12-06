@@ -1,0 +1,12 @@
+name: Setup Android toolchain
+description: JDK 17 and the Gradle Wrapper (T13). The Gradle version lives in gradle/wrapper/gradle-wrapper.properties.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with: { distribution: temurin, java-version: '17' }
+    - uses: gradle/actions/setup-gradle@v5
+      with: { validate-wrappers: true }   # fails the build if gradle-wrapper.jar is not an official Gradle one
+    - name: Make the wrapper executable (a zip or Windows checkout can drop the mode)
+      shell: bash
+      run: chmod +x gradlew

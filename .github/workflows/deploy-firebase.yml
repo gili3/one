@@ -1,0 +1,103 @@
+name: Deploy Firebase
+
+# Order matters on the first deploy: indexes (wait until they are Enabled), then functions, then rules.
+# Never forces, never skips tests, uses the pinned firebase-tools version.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub Environment holding FIREBASE_SA and FIREBASE_PROJECT
+        type: choice
+        options: [staging, production]
+        default: staging
+      step:
+        description: What to publish ('all' = indexes, functions, rules, hosting in that order)
+        type: choice
+        options: [indexes, functions, rules, hosting, all]
+        default: indexes
+      confirm_project:
+        description: Production only (T16). Type the exact Firebase project id you are deploying to (the value of FIREBASE_PROJECT in the production environment). Ignored for staging.
+        type: string
+        default: ''
+      force:
+        description: Functions only. Apply trigger-type changes, delete functions that are no longer in the code, and set the image cleanup policy (--force). Use when a deploy reports skipped functions.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    with: { scope: firebase }
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+
+      - name: Deploy
+        env:
+          FT: ${{ vars.FIREBASE_TOOLS_VERSION }}
+          SA_JSON: ${{ secrets.FIREBASE_SA }}
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT }}
+          STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+          STAFF_GOOGLE_ONLY: ${{ vars.STAFF_GOOGLE_ONLY }}
+          ANDROID_PACKAGE: ${{ vars.ANDROID_PACKAGE }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          STEP: ${{ inputs.step }}
+          FORCE: ${{ inputs.force }}
+          ENV_NAME: ${{ inputs.environment }}
+          CONFIRM_PROJECT: ${{ inputs.confirm_project }}
+        run: |
+          [ -n "$FT" ] || { echo "::error::Set the repository variable FIREBASE_TOOLS_VERSION (Settings > Secrets and variables > Actions > Variables). Value: output of 'npm view firebase-tools version'."; exit 1; }
+          { [ -n "$SA_JSON" ] && [ -n "$PROJECT_ID" ]; } || { echo "::error::Missing FIREBASE_SA or FIREBASE_PROJECT in this environment"; exit 1; }
+          # T16: a typed confirmation that works on every GitHub plan (Required reviewers on the production environment is the second lock when the plan supports it).
+          if [ "$ENV_NAME" = "production" ] && [ "$CONFIRM_PROJECT" != "$PROJECT_ID" ]; then
+            echo "::error::Production deploy: set the input confirm_project to the exact project id of the production environment."; exit 1
+          fi
+          echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          cd firebase
+          # T01: pin this environment's Storage bucket inside firestore.rules (media URLs from any other bucket are rejected).
+          render_rules() {
+            [ -n "$STORAGE_BUCKET" ] || { echo "::error::Set the environment variable FIREBASE_STORAGE_BUCKET (Settings > Environments > $ENV_NAME > Variables). Value: the bucket name shown in Firebase Console > Storage, e.g. my-project.firebasestorage.app"; exit 1; }
+            STORAGE_BUCKET="$STORAGE_BUCKET" node scripts/render-rules.mjs firestore.rules
+          }
+          # T12: staff must sign in with Google when the environment variable STAFF_GOOGLE_ONLY is 'true' (default: off). firebase-tools uploads functions/.env as the functions' environment.
+          write_functions_env() {
+            case "${STAFF_GOOGLE_ONLY:-false}" in
+              true|false) ;;
+              *) echo "::error::STAFF_GOOGLE_ONLY must be 'true' or 'false' (Settings > Environments > $ENV_NAME > Variables)."; exit 1 ;;
+            esac
+            printf 'STAFF_GOOGLE_ONLY=%s\n' "${STAFF_GOOGLE_ONLY:-false}" > functions/.env
+          }
+          # T24: App Links file and the share page's Play button, from the environment's variables ANDROID_PACKAGE and ANDROID_CERT_SHA256 (both or neither).
+          render_hosting() { node scripts/render-hosting.mjs hosting/public; }
+          deploy() { npx --yes "firebase-tools@$FT" deploy --only "$1" --project "$PROJECT_ID" --non-interactive; }
+          deploy_functions() {
+            write_functions_env
+            if [ "$FORCE" = "true" ]; then npx --yes "firebase-tools@$FT" deploy --only functions --project "$PROJECT_ID" --non-interactive --force
+            else deploy functions; fi
+          }
+          case "$STEP" in
+            indexes)   deploy firestore:indexes ;;
+            functions) deploy_functions ;;
+            rules)     render_rules; deploy firestore:rules,storage ;;
+            hosting)   render_hosting; deploy hosting ;;
+            all)       deploy firestore:indexes; deploy_functions; render_rules; deploy firestore:rules,storage; render_hosting; deploy hosting ;;
+          esac
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
