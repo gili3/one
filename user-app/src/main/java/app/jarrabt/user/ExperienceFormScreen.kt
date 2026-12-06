@@ -96,8 +96,8 @@ fun formatDate(millis: Long): String = DateFormat.getDateInstance(DateFormat.MED
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit) {
-    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId") { ExperienceFormViewModel(placeId, session.uid) }
+fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, eventId: String = "", eventTitle: String = "") {
+    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId-$eventId") { ExperienceFormViewModel(placeId, session.uid, eventId, eventTitle) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showDate by remember { mutableStateOf(false) }
@@ -160,7 +160,7 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
         ) { Text(stringResource(R.string.exp_add_photos)) }
 
         Text(stringResource(R.string.exp_videos, ui.videoCount, MAX_EXPERIENCE_VIDEOS))
-        ui.keptVideos.forEach { url -> VideoItem(url, stringResource(R.string.exp_video_remove)) { vm.removeKeptVideo(url) } }
+        ui.keptVideos.forEach { url -> VideoItem(url, ui.keptVideoThumbs.firstOrNull(), stringResource(R.string.exp_video_remove)) { vm.removeKeptVideo(url) } }
         ui.newVideos.forEach { uri ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.exp_video_ready), style = MaterialTheme.typography.bodyMedium)
@@ -231,9 +231,12 @@ internal fun PhotoThumb(model: Any, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun VideoItem(url: String, removeLabel: String, onRemove: () -> Unit) {
+private fun VideoItem(url: String, poster: String?, removeLabel: String, onRemove: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        InlineVideo(url, stringResource(R.string.video_play), stringResource(R.string.video_error))
+        InlineVideo(
+            url, stringResource(R.string.video_play), stringResource(R.string.video_error),
+            posterUrl = poster,
+        )
         TextButton(onClick = onRemove) { Text(removeLabel) }
     }
 }

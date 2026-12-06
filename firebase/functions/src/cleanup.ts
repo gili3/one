@@ -161,8 +161,8 @@ async function existingIds(collection: string, ids: string[]): Promise<Set<strin
 async function referencedFiles(ids: string[]): Promise<Map<string, Set<string>>> {
   const out = new Map<string, Set<string>>();
   for (const group of chunk([...new Set(ids)], 300)) {
-    const snaps = await db.getAll(...group.map((id) => db.collection('experiences').doc(id)), { fieldMask: ['photos', 'videos'] });
-    snaps.forEach((s) => { if (s.exists) out.set(s.id, referencedFileNames(s.get('photos'), s.get('videos'))); });
+    const snaps = await db.getAll(...group.map((id) => db.collection('experiences').doc(id)), { fieldMask: ['photos', 'videos', 'videoThumbs'] });
+    snaps.forEach((s) => { if (s.exists) out.set(s.id, referencedFileNames(s.get('photos'), s.get('videos'), s.get('videoThumbs'))); });
   }
   return out;
 }

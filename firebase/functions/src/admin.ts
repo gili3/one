@@ -3,9 +3,13 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { FieldPath, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ALL_PERMS, ROLE_PRESETS, db, callOpts, isSuper, requirePerm, requireSuper, str, writeAudit, writeAuditTx } from './common';
-import { isKnownRole, staffSignInRow, summarizeStaffSignIn } from './staff';
+import { staffSignInRow, summarizeStaffSignIn } from './staff';
 import { checkModerationDecision, parseStamp } from './moderation';
 import { checkReportRelease, checkReportTransition } from './reports';
+import {
+  accountStatusOf, banTargetError, experienceReasonRequired, needsHiding, parseExperienceDecision, parseReportStatus,
+  resolveRolePerms, shouldHideContent, superAdminTargetError,
+} from './adminLogic';
 
 const opts = callOpts;
 
@@ -14,15 +18,13 @@ export const setAdminRole = onCall(opts, async (req) => {
   const actor = await requireSuper(req);
   const uid = str(req.data?.uid, 'uid');
   const role = str(req.data?.role, 'role', 40);
-  if (!isKnownRole(ROLE_PRESETS, role)) throw new HttpsError('invalid-argument', 'Unknown role.');
-  const requested: unknown = req.data?.perms;
-  const perms = Array.isArray(requested) ? (requested as string[]) : ROLE_PRESETS[role];
-  if (!perms.every((p) => (ALL_PERMS as readonly string[]).includes(p) && p !== 'admins.manage')) {
-    throw new HttpsError('invalid-argument', 'Invalid permission.');
-  }
+  const resolved = resolveRolePerms(ROLE_PRESETS, ALL_PERMS, role, req.data?.perms);
+  if (!resolved.ok) throw new HttpsError('invalid-argument', resolved.message);
+  const perms = resolved.perms;
   const auth = getAuth();
   const target = await auth.getUser(uid);
-  if (target.customClaims?.superAdmin === true) throw new HttpsError('failed-precondition', 'Cannot modify a Super Admin.');
+  const blocked = superAdminTargetError(target.customClaims);
+  if (blocked) throw new HttpsError('failed-precondition', blocked);
   await auth.setCustomUserClaims(uid, { admin: true, superAdmin: false, role, perms });
   await db.doc(`admin_users/${uid}`).set({ role, perms, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor }, { merge: true });
   await auth.revokeRefreshTokens(uid); // the person signs in again and gets the new claims; the live record already applies on the server
@@ -75,7 +77,8 @@ export const removeAdminRole = onCall(opts, async (req) => {
   const uid = str(req.data?.uid, 'uid');
   const auth = getAuth();
   const target = await auth.getUser(uid);
-  if (target.customClaims?.superAdmin === true) throw new HttpsError('failed-precondition', 'Cannot modify a Super Admin.');
+  const blocked = superAdminTargetError(target.customClaims);
+  if (blocked) throw new HttpsError('failed-precondition', blocked);
   await auth.setCustomUserClaims(uid, { admin: false, superAdmin: false, role: null, perms: [] });
   await db.doc(`admin_users/${uid}`).delete(); // from here every staff callable rejects this account immediately (live check)
   await auth.revokeRefreshTokens(uid); // and no new token can be minted; the existing one only lives out its hour for direct reads
@@ -94,7 +97,7 @@ async function hideUserDocs(col: string, uid: string, patch: Record<string, unkn
     if (snap.empty) return changed;
     const batch = db.batch();
     for (const d of snap.docs) {
-      if (d.get('status') === 'hidden') continue;
+      if (!needsHiding(d.get('status'))) continue;
       batch.update(d.ref, patch);
       changed++;
     }
@@ -107,15 +110,16 @@ export const banUser = onCall(opts, async (req) => {
   const actor = await requirePerm(req, 'users.ban');
   const uid = str(req.data?.uid, 'uid');
   const banned = req.data?.banned === true;
-  const hideContent = banned && req.data?.hideContent === true; // explicit choice: banning alone keeps published content visible
+  const hideContent = shouldHideContent(banned, req.data?.hideContent); // explicit choice: banning alone keeps published content visible
   const reason = str(req.data?.reason, 'reason', 300, false);
   const auth = getAuth();
   const target = await auth.getUser(uid);
-  if (target.customClaims?.admin === true) throw new HttpsError('failed-precondition', 'Cannot ban staff; remove the role first.');
+  const refused = banTargetError(target.customClaims);
+  if (refused) throw new HttpsError('failed-precondition', refused);
   await auth.updateUser(uid, { disabled: banned });
   if (banned) await auth.revokeRefreshTokens(uid);
   // The rules refuse every write from an account whose users/{uid}.status is not 'active', even with a token minted before the ban.
-  await db.doc(`users/${uid}`).set({ status: banned ? 'banned' : 'active' }, { merge: true });
+  await db.doc(`users/${uid}`).set({ status: accountStatusOf(banned) }, { merge: true });
   let hidden: { experiences: number; comments: number } | null = null;
   if (hideContent) {
     const experiences = await hideUserDocs('experiences', uid, {
@@ -126,7 +130,7 @@ export const banUser = onCall(opts, async (req) => {
   }
   await writeAudit({
     actorId: actor, action: banned ? 'ban_user' : 'unban_user', collection: 'users', docId: uid, note: reason,
-    after: { status: banned ? 'banned' : 'active', hiddenContent: hidden },
+    after: { status: accountStatusOf(banned), hiddenContent: hidden },
   });
   return { ok: true };
 });
@@ -134,9 +138,9 @@ export const banUser = onCall(opts, async (req) => {
 export const moderateExperience = onCall(opts, async (req) => {
   const actor = await requirePerm(req, 'experiences.moderate');
   const id = str(req.data?.experienceId, 'experienceId');
-  const decision = str(req.data?.decision, 'decision', 20);
-  if (!['approved', 'rejected', 'hidden'].includes(decision)) throw new HttpsError('invalid-argument', 'Bad decision.');
-  const reason = str(req.data?.reason, 'reason', 300, decision !== 'approved');
+  const decision = parseExperienceDecision(req.data?.decision);
+  if (decision === null) throw new HttpsError('invalid-argument', 'Bad decision.');
+  const reason = str(req.data?.reason, 'reason', 300, experienceReasonRequired(decision));
   // The version (updatedAt) the moderator was looking at; only the author's edits change it.
   const expected = parseStamp(req.data?.expectedUpdatedAt);
   const ref = db.doc(`experiences/${id}`);
@@ -166,8 +170,8 @@ export const moderateExperience = onCall(opts, async (req) => {
 export const resolveReport = onCall(opts, async (req) => {
   const actor = await requirePerm(req, 'reports.manage');
   const id = str(req.data?.reportId, 'reportId');
-  const status = str(req.data?.status, 'status', 20);
-  if (!['in_review', 'resolved', 'rejected'].includes(status)) throw new HttpsError('invalid-argument', 'Bad status.');
+  const status = parseReportStatus(req.data?.status);
+  if (status === null) throw new HttpsError('invalid-argument', 'Bad status.');
   const note = str(req.data?.note, 'note', 500, false);
   const ref = db.doc(`reports/${id}`);
   // One transaction (N-04): the report is handled once; a report in review by another moderator is refused; the audit

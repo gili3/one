@@ -60,6 +60,12 @@ test('T02 an experience references its photos and videos; junk values are ignore
   assert.deepEqual([...r].sort(), ['a.jpg', 'v.mp4']);
   assert.equal(referencedFileNames(undefined, 'x').size, 0);
 });
+test('T21 the poster of a video counts as referenced, so the cleanup never deletes it', () => {
+  const r = referencedFileNames([U('a.jpg')], [U('v.mp4')], [U('t.jpg')]);
+  assert.deepEqual([...r].sort(), ['a.jpg', 't.jpg', 'v.mp4']);
+  assert.deepEqual([...referencedFileNames([], [], 'junk')], [], 'a malformed field is ignored');
+  assert.deepEqual([...referencedFileNames([U('a.jpg')], [U('v.mp4')])].sort(), ['a.jpg', 'v.mp4'], 'older documents have no poster');
+});
 test('T02 an unreferenced file is junk only when old enough; a referenced one never is', () => {
   const now = 1_000_000_000_000, old = now - ORPHAN_MIN_AGE_MS, young = now - 1000;
   const refs = new Set(['keep.jpg']);

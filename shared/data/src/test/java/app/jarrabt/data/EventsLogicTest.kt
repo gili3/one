@@ -69,4 +69,11 @@ class EventsLogicTest {
         assertEquals(4, shownInterestedCount(5, wasInterestedAtLoad = true, interestedNow = false))
         assertEquals(0, shownInterestedCount(0, wasInterestedAtLoad = true, interestedNow = false)) // never negative
     }
+
+    @Test fun featuredEventsComeFirstAndKeepTheirOrderWithinEachGroup() {
+        val list = listOf(event("a", 11 * day), event("b", 12 * day).copy(featured = true), event("c", 13 * day), event("d", 14 * day).copy(featured = true))
+        assertEquals(listOf("b", "d", "a", "c"), featuredFirst(list).map { it.id })
+        val (_, upcoming) = splitOngoing(list, 10 * day, utc)
+        assertEquals(listOf("b", "d", "a", "c"), upcoming.map { it.id })
+    }
 }

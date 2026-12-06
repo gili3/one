@@ -212,9 +212,10 @@
     <string name="ev_next">التالي</string>
     <string name="ev_done">تم</string>
     <string name="ev_status_published">منشورة</string>
+    <string name="ev_status_scheduled">مجدولة</string>
     <string name="ev_status_draft">مسودة</string>
     <string name="ev_status_cancelled">ملغاة</string>
-    <string name="ev_status_hint">المنشورة فقط تظهر للمستخدمين في الرئيسية، وتختفي بعد موعد بدايتها.</string>
+    <string name="ev_status_hint">المنشورة فقط تظهر للمستخدمين في الرئيسية، وتختفي بعد موعد بدايتها. المجدولة تُنشر تلقائياً في وقت النشر (خلال 5 دقائق تقريباً).</string>
     <string name="ev_delete_confirm">سيتم حذف الفعالية وصورتها نهائياً.</string>
     <string name="ev_deleted">تم حذف الفعالية</string>
     <string name="ev_err_title">عنوان الفعالية مطلوب (حرفان على الأقل)</string>
@@ -222,6 +223,9 @@
     <string name="ev_err_city">اختر المدينة</string>
     <string name="ev_err_location">الموقع مطلوب</string>
     <string name="ev_err_start">اختر تاريخ ووقت بداية الفعالية</string>
+    <string name="ev_f_featured">فعالية مميّزة (تظهر أولاً مع شارة)</string>
+    <string name="ev_f_publish_at">وقت النشر التلقائي</string>
+    <string name="ev_err_publish_at">حدّد وقت نشر لا يتجاوز بداية الفعالية</string>
     <string name="ev_err_end_before_start">وقت النهاية يسبق وقت البداية</string>
     <string name="ev_err_storage_denied">رفع الصورة مرفوض: تحقق من قواعد Storage وصلاحية events.write وApp Check</string>
     <string name="reason_fake_event">فعالية وهمية</string>

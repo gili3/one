@@ -32,7 +32,10 @@ fun Event.isOngoing(nowMillis: Long, zone: TimeZone): Boolean = startsAtMillis <
 
 /** [events] split into those running at [nowMillis] and those still to come, each keeping its order. */
 fun splitOngoing(events: List<Event>, nowMillis: Long, zone: TimeZone): Pair<List<Event>, List<Event>> =
-    events.partition { it.isOngoing(nowMillis, zone) }.let { (running, rest) -> running to rest.filter { it.startsAtMillis > nowMillis } }
+    events.partition { it.isOngoing(nowMillis, zone) }.let { (running, rest) -> featuredFirst(running) to featuredFirst(rest.filter { it.startsAtMillis > nowMillis }) }
+
+/** T28-4: highlighted events first; the sort is stable, so each group keeps its existing (chronological) order. */
+fun featuredFirst(events: List<Event>): List<Event> = events.sortedByDescending { it.featured }
 
 /** The count shown next to the interest button: the server count, adjusted by this user's own change not yet reflected in it. */
 fun shownInterestedCount(serverCount: Int, wasInterestedAtLoad: Boolean, interestedNow: Boolean): Int =

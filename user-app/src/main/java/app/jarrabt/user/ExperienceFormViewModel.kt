@@ -40,6 +40,8 @@ data class ExperienceFormUi(
     val keptPhotos: List<String> = emptyList(),
     val newPhotos: List<Uri> = emptyList(),
     val keptVideos: List<String> = emptyList(),
+    /** T21: poster of the kept video; dropped together with it. */
+    val keptVideoThumbs: List<String> = emptyList(),
     val newVideos: List<Uri> = emptyList(),
     val tags: List<String> = emptyList(),
     val saving: Boolean = false,
@@ -58,6 +60,9 @@ data class ExperienceFormUi(
 class ExperienceFormViewModel(
     private val placeId: String,
     private val uid: String,
+    /** T28-5: set when the form was opened from an event the person attended. */
+    private val eventId: String = "",
+    private val eventTitle: String = "",
     private val places: PlacesRepository = PlacesRepository(),
     private val repo: ExperiencesRepository = ExperiencesRepository(),
 ) : ViewModel() {
@@ -87,6 +92,7 @@ class ExperienceFormViewModel(
                     visitDateMillis = mine?.visitDateMillis?.takeIf { it > 0 } ?: System.currentTimeMillis(),
                     keptPhotos = mine?.photos.orEmpty(),
                     keptVideos = mine?.videos.orEmpty(),
+                    keptVideoThumbs = mine?.videoThumbs.orEmpty(),
                     tags = mine?.tags.orEmpty(),
                     error = if (place == null) R.string.place_not_found else null,
                 )
@@ -118,7 +124,7 @@ class ExperienceFormViewModel(
     fun setDate(millis: Long) = _ui.update { it.copy(visitDateMillis = millis) }
     fun removeKept(url: String) = _ui.update { it.copy(keptPhotos = it.keptPhotos - url) }
     fun removeNew(uri: Uri) = _ui.update { it.copy(newPhotos = it.newPhotos - uri) }
-    fun removeKeptVideo(url: String) = _ui.update { it.copy(keptVideos = it.keptVideos - url, error = null) }
+    fun removeKeptVideo(url: String) = _ui.update { it.copy(keptVideos = it.keptVideos - url, keptVideoThumbs = emptyList(), error = null) }
     fun removeNewVideo(uri: Uri) = _ui.update { it.copy(newVideos = it.newVideos - uri, error = null) }
 
     /** Accepts one MP4 below the storage-rule size limit ([isVideoSizeAllowed]); anything else shows an error instead of failing at upload time. */
@@ -153,7 +159,7 @@ class ExperienceFormViewModel(
             try {
                 // Everything is copied into the app's own storage and uploaded by WorkManager, so leaving the screen
                 // (or the app being killed) does not lose the experience.
-                val input = ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos, s.keptVideos, s.tags)
+                val input = ExperienceInput(s.text, s.rating, s.visitDateMillis, s.keptPhotos, s.keptVideos, s.tags, eventId, eventTitle, keptVideoThumbs = s.keptVideoThumbs)
                 withContext(Dispatchers.IO) { PendingUploads.stageAndEnqueue(app, uid, place.id, input, s.newPhotos, s.newVideos) }
                 Toast.makeText(app, R.string.exp_upload_queued, Toast.LENGTH_LONG).show()
                 _ui.update { it.copy(saving = false, uploadFailed = false, done = true) }

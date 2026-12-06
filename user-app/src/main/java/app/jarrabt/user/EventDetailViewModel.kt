@@ -3,6 +3,8 @@ package app.jarrabt.user
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.jarrabt.data.Event
+import app.jarrabt.data.Experience
+import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.EventsRepository
 import app.jarrabt.data.SavedRepository
 import kotlinx.coroutines.CancellationException
@@ -32,6 +34,8 @@ data class EventDetailUi(
     val saveFailed: Boolean = false,
     /** The event's city zone (T30): its start and end are shown on that clock, not the phone's. */
     val zone: TimeZone = TimeZone.getDefault(),
+    /** T28-5: approved attendee experiences; a failed read just leaves the list empty (the event itself still shows). */
+    val attendeeExperiences: List<Experience> = emptyList(),
 )
 
 /** [uid] is blank for guests: they cannot save, so no saved state is read. */
@@ -41,6 +45,7 @@ class EventDetailViewModel(
     private val repo: EventsRepository,
     private val saved: SavedRepository,
     private val places: PlacesRepository = PlacesRepository(),
+    private val experiences: ExperiencesRepository = ExperiencesRepository(),
 ) : ViewModel() {
     constructor(id: String, uid: String) : this(id, uid, EventsRepository(), SavedRepository())
 
@@ -58,7 +63,8 @@ class EventDetailViewModel(
                 val isSaved = event != null && uid.isNotBlank() && runCatching { saved.isEventSaved(uid, id) }.getOrDefault(false)
                 val zone = event?.let { e -> zoneForCity(runCatching { places.cities() }.getOrDefault(emptyList()), e.cityId) } ?: TimeZone.getDefault()
                 val isInterested = event != null && uid.isNotBlank() && runCatching { saved.isEventInterested(uid, id) }.getOrDefault(false)
-                _ui.update { it.copy(loading = false, event = event, saved = isSaved, interested = isInterested, interestedAtLoad = isInterested, zone = zone) }
+                val attendees = if (event != null && event.placeId.isNotBlank()) runCatching { experiences.forEvent(id) }.getOrDefault(emptyList()) else emptyList()
+                _ui.update { it.copy(loading = false, event = event, saved = isSaved, interested = isInterested, interestedAtLoad = isInterested, zone = zone, attendeeExperiences = attendees) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

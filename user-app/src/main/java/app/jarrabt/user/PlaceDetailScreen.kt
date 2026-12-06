@@ -535,8 +535,12 @@ fun ExperienceCard(
                     }
                 }
             }
-            e.videos.forEach { url ->
-                app.jarrabt.core.designsystem.InlineVideo(url, stringResource(R.string.video_play), stringResource(R.string.video_error))
+            e.videos.forEachIndexed { i, url ->
+                val poster = e.videoThumbs.getOrNull(i) // T21: shown before play, so the list downloads no video
+                app.jarrabt.core.designsystem.InlineVideo(
+                    url, stringResource(R.string.video_play), stringResource(R.string.video_error),
+                    posterUrl = poster,
+                )
             }
             ExperienceFooter(e, session, onComments)
         }

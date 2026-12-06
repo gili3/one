@@ -140,6 +140,51 @@ test('experience may carry at most one video URL; videos must be a list', async 
   await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [expUrl('u1', 'p1_u1', 'a.mp4'), expUrl('u1', 'p1_u1', 'b.mp4')] })));
   await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: expUrl('u1', 'p1_u1', 'v.mp4') })));
 });
+test('T21 a video poster: one image URL from the own experience folder, optional, list only', async () => {
+  const v = expUrl('u1', 'p1_u1', 'v.mp4'), t = expUrl('u1', 'p1_u1', 't.jpg');
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [t] })));
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v] })), 'older videos have no poster');
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [t, expUrl('u1', 'p1_u1', 't2.jpg')] })), 'at most one');
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: t })), 'must be a list');
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: ['https://evil.example.com/t.jpg'] })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [`${OTHER_BUCKET}experiences%2Fu1%2Fp1_u1%2Ft.jpg?alt=media&token=t`] })), 'foreign bucket');
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [expUrl('u2', 'p1_u2', 't.jpg')] })), "someone else's folder");
+});
+test('T21 the owner can add or replace the poster in an edit; another user cannot', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+  });
+  const patch = { videos: [expUrl('u1', 'p1_u1', 'v.mp4')], videoThumbs: [expUrl('u1', 'p1_u1', 't.jpg')], status: 'pending', updatedAt: serverTimestamp() };
+  await assertFails(updateDoc(doc(as('u2'), 'experiences/p1_u1'), patch));
+  await assertSucceeds(updateDoc(doc(as('u1'), 'experiences/p1_u1'), patch));
+});
+test('T28-5 attendee experience: needs a started, published event of the same place with its exact title', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const f = ctx.firestore(); const past = Timestamp.fromMillis(Date.now() - 86_400_000);
+    const ev = { title: 'مهرجان', cityId: 'khartoum', locationText: 'x', createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+    await setDoc(doc(f, 'events/started'), { ...ev, placeId: 'p1', startsAt: past, status: 'published' });
+    await setDoc(doc(f, 'events/future'), { ...ev, placeId: 'p1', startsAt: Timestamp.fromMillis(Date.now() + 86_400_000), status: 'published' });
+    await setDoc(doc(f, 'events/other'), { ...ev, placeId: 'p9', startsAt: past, status: 'published' });
+    await setDoc(doc(f, 'events/hidden'), { ...ev, placeId: 'p1', startsAt: past, status: 'draft' });
+  });
+  const ok = exp({ eventId: 'started', eventTitle: 'مهرجان' });
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), ok));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'started', eventTitle: 'عنوان مزوّر' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'future', eventTitle: 'مهرجان' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'other', eventTitle: 'مهرجان' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'hidden', eventTitle: 'مهرجان' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'missing', eventTitle: 'مهرجان' })));
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'started' })));
+});
+test('T28-5 an attendee experience can be edited while the event link stays as it was, but the link cannot be forged later', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const f = ctx.firestore();
+    await setDoc(doc(f, 'events/gone'), { title: 'ملغاة', cityId: 'khartoum', locationText: 'x', placeId: 'p1', startsAt: Timestamp.fromMillis(Date.now() - 86_400_000), status: 'cancelled', createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
+    await setDoc(doc(f, 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved', eventId: 'gone', eventTitle: 'ملغاة' });
+  });
+  await assertSucceeds(updateDoc(doc(as('u1'), 'experiences/p1_u1'), { text: 'تعديل', status: 'pending', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('u1'), 'experiences/p1_u1'), { eventId: 'other', eventTitle: 'x', status: 'pending', updatedAt: serverTimestamp() }));
+});
 test('experience on an archived place is rejected', async () => {
   await assertFails(setDoc(doc(as('u1'), 'experiences/p2_u1'), exp({ placeId: 'p2' })));
 });
@@ -381,6 +426,18 @@ test('events: staff with events.write creates; bad title/status/time order/extra
   await assertFails(setDoc(doc(db, 'events/b6'), EV({ lastModifiedBy: 'someone-else' })));
   await assertFails(setDoc(doc(db, 'events/b7'), EV({ locationText: '' })));
   await assertFails(setDoc(doc(db, 'events/b8'), EV({ startsAt: 'tomorrow' })));
+});
+test('events: T28-4 featured must be a boolean; a scheduled event needs publishAt not after startsAt and is hidden from users', async () => {
+  const db = staff(['events.write']);
+  const at = (ms) => Timestamp.fromMillis(Date.now() + ms);
+  await assertSucceeds(setDoc(doc(db, 'events/f1'), EV({ featured: true })));
+  await assertFails(setDoc(doc(db, 'events/f2'), EV({ featured: 'yes' })));
+  await assertSucceeds(setDoc(doc(db, 'events/s1'), EV({ status: 'scheduled', publishAt: at(3_600_000) })));
+  await assertFails(setDoc(doc(db, 'events/s2'), EV({ status: 'scheduled' })));
+  await assertFails(setDoc(doc(db, 'events/s3'), EV({ status: 'scheduled', publishAt: at(2 * 86_400_000) })));
+  await assertFails(setDoc(doc(db, 'events/s4'), EV({ publishAt: 'soon' })));
+  await assertFails(getDoc(doc(as('u1'), 'events/s1')));
+  await assertFails(setDoc(doc(as('u1'), 'events/s5'), EV({ featured: true, lastModifiedBy: 'u1' })));
 });
 test('events: super admin writes without listing perms', async () => {
   await assertSucceeds(setDoc(doc(as('boss', { admin: true, superAdmin: true }), 'events/s1'), EV({ lastModifiedBy: 'boss' })));

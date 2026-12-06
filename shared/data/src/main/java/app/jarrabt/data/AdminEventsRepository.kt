@@ -66,6 +66,7 @@ class AdminEventsRepository(
             "locationText" to draft.locationText.trim(),
             "startsAt" to Timestamp(Date(startMillis)),
             "status" to draft.status,
+            "featured" to draft.featured,
             "updatedAt" to FieldValue.serverTimestamp(),
             "lastModifiedBy" to uid,
         )
@@ -77,6 +78,8 @@ class AdminEventsRepository(
         optional("placeId", draft.placeId.trim().ifEmpty { null })
         optional("placeName", draft.placeName.trim().ifEmpty { null })
         optional("coverUrl", coverUrl.ifEmpty { null })
+        // Kept only while scheduled: leaving it behind on a published event would let a later status change re-trigger nothing, but stale data confuses staff.
+        optional("publishAt", if (draft.status == EVENT_SCHEDULED) draft.publishAtMillis?.let { Timestamp(Date(it)) } else null)
 
         if (isNew) {
             data["createdAt"] = FieldValue.serverTimestamp()

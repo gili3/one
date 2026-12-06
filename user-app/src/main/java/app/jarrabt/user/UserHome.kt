@@ -37,6 +37,8 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openPlace by rememberSaveable { mutableStateOf<String?>(null) }
     var writeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // T28-5: set when the experience form was opened from an event: its id and title (separated by a tab, which saves as one string).
+    var writeEvent by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.runtime.remember(session.uid) { BlockList.switchTo(session.uid); session.uid } // before anything is drawn: never another account's list (U-01); returns the uid, not Unit (RememberReturnType)
     androidx.compose.runtime.LaunchedEffect(session.uid) { if (!session.isGuest) BlockList.load(session.uid) }
     // T25: registers this device for the account's notifications and follows the events topics (failures are retried at the next start).
@@ -107,7 +109,11 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
 
     val writeId = writeFor
     if (writeId != null) {
-        ExperienceFormScreen(placeId = writeId, session = session, onBack = { writeFor = null })
+        val ev = writeEvent?.split('\t', limit = 2)
+        ExperienceFormScreen(
+            placeId = writeId, session = session, onBack = { writeFor = null; writeEvent = null },
+            eventId = ev?.getOrNull(0).orEmpty(), eventTitle = ev?.getOrNull(1).orEmpty(),
+        )
         return
     }
     val openId = openPlace
@@ -129,7 +135,9 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
     }
     val eventId = openEvent
     if (eventId != null) {
-        EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it })
+        EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it },
+            onShareExperience = { placeId, evId, title -> writeEvent = evId + '\t' + title; writeFor = placeId },
+        )
         return
     }
 

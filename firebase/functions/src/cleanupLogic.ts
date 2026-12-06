@@ -43,10 +43,10 @@ export function storageFileName(url: unknown): string | null {
   }
 }
 
-/** Names of the files an experience document still points to (photos and videos). */
-export function referencedFileNames(photos: unknown, videos: unknown): Set<string> {
+/** Names of the files an experience document still points to (photos, videos and, T21, the video posters). */
+export function referencedFileNames(photos: unknown, videos: unknown, videoThumbs?: unknown): Set<string> {
   const out = new Set<string>();
-  for (const list of [photos, videos]) {
+  for (const list of [photos, videos, videoThumbs]) {
     if (!Array.isArray(list)) continue;
     for (const u of list) { const n = storageFileName(u); if (n) out.add(n); }
   }

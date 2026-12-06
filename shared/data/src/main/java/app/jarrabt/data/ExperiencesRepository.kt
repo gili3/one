@@ -36,6 +36,12 @@ class ExperiencesRepository(
         return ExperiencePage(snap.documents.mapNotNull { it.toExperience() }, snap.documents.lastOrNull(), snap.size() < PAGE_SIZE)
     }
 
+    /** T28-5: approved attendee experiences of an event, newest first (index: eventId + status + createdAt). */
+    suspend fun forEvent(eventId: String, limit: Long = 20): List<Experience> =
+        col.whereEqualTo("eventId", eventId).whereEqualTo("status", "approved")
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit)
+            .get().await().documents.mapNotNull { it.toExperience() }
+
     /** The newest [limit] approved experiences of a place (same index as [forPlace]). */
     suspend fun latestForPlace(placeId: String, limit: Long = 2): List<Experience> =
         col.whereEqualTo("placeId", placeId).whereEqualTo("status", "approved")
@@ -95,6 +101,7 @@ class ExperiencesRepository(
      */
     suspend fun save(
         uid: String, place: Place, input: ExperienceInput, newImages: List<ByteArray>, newVideos: List<Uri> = emptyList(),
+        newVideoThumbs: List<ByteArray?> = emptyList(),
         uploadKey: String = UUID.randomUUID().toString().replace("-", ""),
         sessions: UploadSessions? = null,
     ) {
@@ -112,17 +119,29 @@ class ExperiencesRepository(
             uploadOnce(uploadRef(uid, ref.id, name)) { r -> putVideo(r, uri, name, sessions) }
         }
         val videos = input.keptVideos + uploadedVideos
+        // T21: the poster of a new video is uploaded after it; a missing frame (null) just means no poster.
+        val uploadedThumbs = newVideoThumbs.mapIndexedNotNull { i, bytes ->
+            bytes?.let { b ->
+                uploadOnce(uploadRef(uid, ref.id, uploadFileName(uploadKey, 't', i))) { r ->
+                    r.putBytes(b, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+                }
+            }
+        }
+        val videoThumbs = videoThumbsFor(input.keptVideos, input.keptVideoThumbs, uploadedVideos, uploadedThumbs)
         // The rules require visitDate <= server time; stay a minute behind to tolerate clock skew.
         val visit = Timestamp(Date(minOf(input.visitDateMillis, System.currentTimeMillis() - 60_000)))
         val text = input.text.trim()
         val tags = sanitizeExperienceTags(input.tags)
 
+        // T28-5: the title comes from the stored event name (the rules compare it with the event), and only an explicit event link is written.
+        val eventFields: Map<String, Any> = if (input.eventId.isNotBlank()) mapOf("eventId" to input.eventId, "eventTitle" to input.eventTitle) else emptyMap()
+
         if (existing.exists()) {
             ref.update(
                 mapOf(
-                    "text" to text, "photos" to photos, "videos" to videos, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "videoThumbs" to videoThumbs, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "updatedAt" to FieldValue.serverTimestamp(),
-                ),
+                ) + eventFields,
             ).await()
             // Best effort: drop photos the user removed.
             val old = (existing.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty()
@@ -131,6 +150,10 @@ class ExperiencesRepository(
             }
             val oldVideos = (existing.get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty()
             oldVideos.filter { it !in input.keptVideos }.forEach { url ->
+                runCatching { storage.getReferenceFromUrl(url).delete().await() }
+            }
+            val oldThumbs = (existing.get("videoThumbs") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            staleVideoThumbs(oldThumbs, videoThumbs).forEach { url ->
                 runCatching { storage.getReferenceFromUrl(url).delete().await() }
             }
         } else {
@@ -142,10 +165,10 @@ class ExperiencesRepository(
                     "userId" to uid, "userName" to userName,
                     "placeId" to place.id, "placeName" to place.name,
                     "lat" to place.lat, "lng" to place.lng, "geohash" to place.geohash,
-                    "text" to text, "photos" to photos, "videos" to videos, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
+                    "text" to text, "photos" to photos, "videos" to videos, "videoThumbs" to videoThumbs, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "likeCount" to 0, "commentCount" to 0,
                     "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
-                ),
+                ) + eventFields,
             ).await()
         }
     }
@@ -197,7 +220,8 @@ class ExperiencesRepository(
     /** T02: after a final failure, removes whatever the attempts of job [uploadKey] already uploaded. Best effort: leftovers are swept after 3 days. */
     suspend fun discardUploads(uid: String, placeId: String, uploadKey: String, photos: Int, videos: Int) {
         val expId = "${placeId}_$uid"
-        val names = (0 until photos).map { uploadFileName(uploadKey, 'p', it) } + (0 until videos).map { uploadFileName(uploadKey, 'v', it) }
+        val names = (0 until photos).map { uploadFileName(uploadKey, 'p', it) } + (0 until videos).map { uploadFileName(uploadKey, 'v', it) } +
+            (0 until videos).map { uploadFileName(uploadKey, 't', it) }
         names.forEach { n -> runCatching { uploadRef(uid, expId, n).delete().await() } }
     }
 
@@ -205,7 +229,8 @@ class ExperiencesRepository(
         val ref = col.document("${placeId}_$uid")
         val snap = ref.get().await()
         val photos = (snap.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty() +
-            (snap.get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty()
+            (snap.get("videos") as? List<*>)?.filterIsInstance<String>().orEmpty() +
+            (snap.get("videoThumbs") as? List<*>)?.filterIsInstance<String>().orEmpty()
         ref.delete().await()
         photos.forEach { url -> runCatching { storage.getReferenceFromUrl(url).delete().await() } }
     }

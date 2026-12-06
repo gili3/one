@@ -150,9 +150,13 @@
     <string name="home_nearby_empty">لا توجد أماكن ضمن 10 كم منك</string>
     <string name="home_dist_m">%1$d م</string>
     <string name="home_dist_km">%1$s كم</string>
+    <string name="event_featured_badge">مميّزة</string>
     <string name="home_events_ongoing">جارية الآن</string>
     <string name="home_events">فعاليات قادمة</string>
     <string name="home_events_empty">لا توجد فعاليات قادمة حالياً</string>
+    <string name="event_attendees_title">تجارب الحضور</string>
+    <string name="event_share_experience">شاركنا تجربتك في هذه الفعالية</string>
+    <string name="event_attendee_rating">التقييم: %1$d من 5</string>
     <string name="event_unavailable">الفعالية غير متاحة</string>
     <string name="event_location">المكان: %1$s</string>
     <string name="event_view_place">عرض المكان: %1$s</string>
@@ -264,6 +268,8 @@
     <string name="err_sug_generic">تعذّر إرسال الاقتراح، تحقق من الاتصال وحاول مجدداً</string>
 
     <!-- Favourites (design page 6) -->
+    <string name="sav_load_more">عرض المزيد</string>
+    <string name="sav_loading_more">جارٍ التحميل…</string>
     <string name="sav_title">المفضلة</string>
     <string name="sav_tab_places">أماكن</string>
     <string name="sav_tab_events">فعاليات</string>

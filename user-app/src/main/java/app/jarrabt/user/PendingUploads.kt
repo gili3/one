@@ -70,8 +70,9 @@ object PendingUploads {
                 JSONObject()
                     .put("uid", uid).put("placeId", placeId)
                     .put("text", input.text).put("rating", input.rating).put("visitDateMillis", input.visitDateMillis)
-                    .put("keptPhotos", JSONArray(input.keptPhotos)).put("keptVideos", JSONArray(input.keptVideos))
+                    .put("keptPhotos", JSONArray(input.keptPhotos)).put("keptVideos", JSONArray(input.keptVideos)).put("keptVideoThumbs", JSONArray(input.keptVideoThumbs))
                     .put("tags", JSONArray(input.tags))
+                    .put("eventId", input.eventId).put("eventTitle", input.eventTitle)
                     .put("photos", photos.size).put("videos", videos.size)
                     .toString(),
             )
@@ -96,6 +97,9 @@ object PendingUploads {
             input = ExperienceInput(
                 text = j.getString("text"), rating = j.getInt("rating"), visitDateMillis = j.getLong("visitDateMillis"),
                 keptPhotos = strings("keptPhotos"), keptVideos = strings("keptVideos"), tags = strings("tags"),
+                eventId = j.optString("eventId", ""), eventTitle = j.optString("eventTitle", ""),
+                // A job staged by an older version has no such list.
+                keptVideoThumbs = j.optJSONArray("keptVideoThumbs")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
             ),
             photoFiles = List(j.getInt("photos")) { File(dir, "p$it.jpg") },
             videoFiles = List(j.getInt("videos")) { File(dir, "v$it.mp4") },
@@ -156,7 +160,14 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
         return try {
             place = PlacesRepository().place(spec.placeId) ?: run { dir.deleteRecursively(); notifyFailed(null); return Result.failure() }
             val images = withContext(Dispatchers.IO) { spec.photoFiles.map { it.readBytes() } }
-            repo.save(spec.uid, place, spec.input, images, spec.videoFiles.map { it.toUri() }, uploadKey, PendingUploads.FileSessions(dir))
+            // T31: a clip is shrunk first; any failure there uploads the original, and a retry reuses the earlier outcome.
+            val videos = spec.videoFiles.map { VideoCompressor.prepare(applicationContext, it) }
+            // T21: the poster comes from the file that is uploaded; no frame means no poster, never a failed post.
+            val thumbs = spec.videoFiles.mapIndexed { i, original -> VideoThumbnail.prepare(original, videos[i]) }
+            repo.save(
+                spec.uid, place, spec.input, images, videos.map { it.toUri() },
+                newVideoThumbs = thumbs, uploadKey = uploadKey, sessions = PendingUploads.FileSessions(dir),
+            )
             dir.deleteRecursively()
             Result.success()
         } catch (e: CancellationException) {

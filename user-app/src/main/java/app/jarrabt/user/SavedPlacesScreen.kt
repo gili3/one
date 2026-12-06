@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -145,6 +146,11 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
                                 TextButton(onClick = { vm.unsavePlace(hit.place.id) }, enabled = !ui.busy) { Text(stringResource(R.string.btn_unsave_place)) }
                                 TextButton(onClick = { pickerFor = hit.place.id }, enabled = !ui.busy) { Text(stringResource(R.string.sav_groups_action)) }
                             }
+                        }
+                    }
+                    if (ui.hasMoreRefs && !ui.loading) item(key = "places_more") {
+                        OutlinedButton(onClick = vm::loadMore, enabled = !ui.loadingMore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(stringResource(if (ui.loadingMore) R.string.sav_loading_more else R.string.sav_load_more))
                         }
                     }
                     item(key = "places_state") {

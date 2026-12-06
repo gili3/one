@@ -44,6 +44,7 @@ internal fun eventErrorRes(e: EventError): Int = when (e) {
     EventError.START -> R.string.ev_err_start
     EventError.END_BEFORE_START -> R.string.ev_err_end_before_start
     EventError.STATUS -> R.string.err_save
+    EventError.PUBLISH_AT -> R.string.ev_err_publish_at
 }
 
 class EventsViewModel(private val repo: EventsSource) : ViewModel() {

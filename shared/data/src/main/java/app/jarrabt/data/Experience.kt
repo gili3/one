@@ -33,6 +33,11 @@ data class Experience(
     /** Version the moderator reviewed (Firestore `updatedAt`: seconds + nanoseconds, 0 when absent). The server refuses a decision if the author edited since. */
     val updatedAtSeconds: Long = 0L,
     val updatedAtNanos: Int = 0,
+    /** T28-5: the event this experience is about (attendee experience); blank for an ordinary place review. */
+    val eventId: String = "",
+    val eventTitle: String = "",
+    /** T21: poster image of the video (at most one); empty for videos uploaded before posters existed. */
+    val videoThumbs: List<String> = emptyList(),
 )
 
 /** What the author edits; everything else is derived from the place and the signed-in user. */
@@ -43,6 +48,11 @@ data class ExperienceInput(
     val keptPhotos: List<String>,
     val keptVideos: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+    /** T28-5: set only when the review is written from an event; blank leaves an existing link untouched. */
+    val eventId: String = "",
+    val eventTitle: String = "",
+    /** T21: the poster of [keptVideos] (kept together with the video; a removed video drops it). */
+    val keptVideoThumbs: List<String> = emptyList(),
 )
 
 data class ExperiencePage(val items: List<Experience>, val cursor: DocumentSnapshot?, val endReached: Boolean)
@@ -70,5 +80,8 @@ fun DocumentSnapshot.toExperience(): Experience? {
         rejectReason = getString("rejectReason").orEmpty(),
         updatedAtSeconds = getTimestamp("updatedAt")?.seconds ?: 0L,
         updatedAtNanos = getTimestamp("updatedAt")?.nanoseconds ?: 0,
+        eventId = getString("eventId").orEmpty(),
+        eventTitle = getString("eventTitle").orEmpty(),
+        videoThumbs = (get("videoThumbs") as? List<*>)?.filterIsInstance<String>().orEmpty(),
     )
 }

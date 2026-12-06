@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jarrabt.data.EVENT_CANCELLED
 import app.jarrabt.data.EVENT_PUBLISHED
+import app.jarrabt.data.EVENT_SCHEDULED
 import app.jarrabt.data.EVENT_STATUSES
 import app.jarrabt.data.Event
 import app.jarrabt.data.EventDraft
@@ -68,7 +69,7 @@ private fun EventStatusLine(ui: EventsUi) {
 
 @Composable
 private fun eventStatusLabel(s: String): String = stringResource(
-    when (s) { EVENT_PUBLISHED -> R.string.ev_status_published; EVENT_CANCELLED -> R.string.ev_status_cancelled; else -> R.string.ev_status_draft },
+    when (s) { EVENT_PUBLISHED -> R.string.ev_status_published; EVENT_SCHEDULED -> R.string.ev_status_scheduled; EVENT_CANCELLED -> R.string.ev_status_cancelled; else -> R.string.ev_status_draft },
 )
 
 // ---------------------------------------------------------------- list
@@ -122,6 +123,8 @@ fun EventFormScreen(
     var startsAt by rememberSaveable { mutableStateOf<Long?>(initial?.startsAtMillis) }
     var endsAt by rememberSaveable { mutableStateOf<Long?>(initial?.endsAtMillis) }
     var status by rememberSaveable { mutableStateOf(initial?.status ?: EVENT_PUBLISHED) }
+    var featured by rememberSaveable { mutableStateOf(initial?.featured ?: false) }
+    var publishAt by rememberSaveable { mutableStateOf<Long?>(initial?.publishAtMillis) }
     var coverUrl by remember { mutableStateOf(initial?.coverUrl.orEmpty()) }
     var newCover by remember { mutableStateOf<Uri?>(null) }
     var cropSrc by remember { mutableStateOf<Uri?>(null) }
@@ -195,12 +198,19 @@ fun EventFormScreen(
         }
 
         Text(stringResource(R.string.f_status))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EVENT_STATUSES.forEach { s ->
                 FilterChip(selected = status == s, onClick = { status = s }, label = { Text(eventStatusLabel(s)) })
             }
         }
+        if (status == EVENT_SCHEDULED) {
+            DateTimeField(label = stringResource(R.string.ev_f_publish_at), millis = publishAt, clearable = false, zone = zone, onChange = { publishAt = it })
+        }
         Text(stringResource(R.string.ev_status_hint), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Switch(checked = featured, onCheckedChange = { featured = it })
+            Text(stringResource(R.string.ev_f_featured))
+        }
 
         OfficialImageRow(
             label = stringResource(R.string.f_cover), shown = newCover?.toString() ?: coverUrl.ifBlank { null },
@@ -218,6 +228,7 @@ fun EventFormScreen(
                         id = initial?.id, title = title, description = description, cityId = cityId,
                         placeId = placeId, placeName = placeName, locationText = location,
                         startsAtMillis = startsAt, endsAtMillis = endsAt, coverUrl = coverUrl, status = status,
+                        featured = featured, publishAtMillis = publishAt,
                     ),
                     newCover,
                 )

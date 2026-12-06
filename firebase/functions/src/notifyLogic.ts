@@ -75,6 +75,12 @@ export function eventReminderNotice(event: Doc, eventId: string, uid: string): N
   return { kind: 'event_reminder', category: 'events', uid, data: { type: 'event_reminder', uid, eventId, title: str(event.title, 120) } };
 }
 
+/** T28-4: a scheduled event whose publish time has come (or passed) and that has not already started; one that already started is left for staff to handle. */
+export function scheduledDue(event: Doc, publishAtMs: number, startsAtMs: number, nowMs: number): boolean {
+  if (!event || event.status !== 'scheduled') return false;
+  return Number.isFinite(publishAtMs) && Number.isFinite(startsAtMs) && publishAtMs <= nowMs && nowMs < startsAtMs;
+}
+
 /** Missing settings mean everything is on; only an explicit `false` switches a category off. */
 export function wantsNotice(prefs: Doc, category: NoticeCategory): boolean {
   return prefs?.[category] !== false;

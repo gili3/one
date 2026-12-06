@@ -33,10 +33,10 @@ fun shouldRetryUpload(attempt: Int, e: Throwable): Boolean = attempt + 1 < MAX_U
  */
 fun uploadKeyFor(jobName: String): String = UUID.nameUUIDFromBytes(jobName.toByteArray()).toString().replace("-", "")
 
-/** Remote file name of the [index]-th new photo (`p`) or video (`v`) of a job; matches the storage.rules name pattern. */
+/** Remote file name of the [index]-th new photo (`p`), video (`v`) or video poster (`t`, T21) of a job; matches the storage.rules name pattern. */
 fun uploadFileName(key: String, kind: Char, index: Int): String {
-    require(kind == 'p' || kind == 'v') { "kind must be p or v" }
-    return "${key}_$kind$index." + if (kind == 'p') "jpg" else "mp4"
+    require(kind == 'p' || kind == 'v' || kind == 't') { "kind must be p, v or t" }
+    return "${key}_$kind$index." + if (kind == 'v') "mp4" else "jpg"
 }
 
 /**

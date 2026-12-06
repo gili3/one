@@ -16,6 +16,7 @@ import app.jarrabt.data.SavedSort
 import app.jarrabt.data.SearchHit
 import app.jarrabt.data.groupCards
 import app.jarrabt.data.groupNameIssue
+import app.jarrabt.data.mergeSavedRefs
 import app.jarrabt.data.resolveSavedPlaces
 import app.jarrabt.data.orderSavedEvents
 import app.jarrabt.data.savedHits
@@ -57,6 +58,9 @@ data class SavedUi(
     val eventsFailed: Boolean = false,
     /** A write (unsave, group change…) is running; further writes wait. */
     val busy: Boolean = false,
+    /** More saved places exist beyond those loaded (shown as «عرض المزيد»), and the next page is being fetched. */
+    val hasMoreRefs: Boolean = false,
+    val loadingMore: Boolean = false,
     /** One-off message after an action (invalid group name, failed write); cleared by the screen once shown. */
     @StringRes val notice: Int? = null,
 ) {
@@ -84,6 +88,8 @@ class SavedViewModel(
     private val _ui = MutableStateFlow(SavedUi())
     val ui: StateFlow<SavedUi> = _ui.asStateFlow()
 
+    private var refsCursor: com.google.firebase.firestore.DocumentSnapshot? = null
+
     // The screen calls load() on every visit (including the first), so there is no init-time load.
     fun load() {
         viewModelScope.launch {
@@ -91,11 +97,13 @@ class SavedViewModel(
             _ui.update { it.copy(loading = it.refs.isEmpty() && it.groups.isEmpty(), error = null) }
             try {
                 coroutineScope {
-                    val refsD = async { saved.savedPlaceRefs(uid) }
+                    val refsD = async { saved.savedPlaceRefsPage(uid, null) }
                     val groupsD = async { saved.groups(uid) }
                     val catsD = async { runCatching { places.categories() }.getOrDefault(emptyList()) }
                     val citiesD = async { runCatching { places.cities() }.getOrDefault(emptyList()) }
-                    val refs = refsD.await()
+                    val page = refsD.await()
+                    val refs = page.refs
+                    refsCursor = page.cursor
                     val lookup = saved.placesByIds(refs.map { it.placeId })
                     val groups = groupsD.await()
                     val cats = catsD.await().associate { it.id to it.name }
@@ -105,7 +113,7 @@ class SavedViewModel(
                         val resolved = resolveSavedPlaces(lookup, s.places)
                         recompute(
                             s.copy(
-                                refs = refs, places = resolved.places, groups = groups, categoryNames = cats, cities = cities, groupFilter = filter, loading = false,
+                                refs = refs, places = resolved.places, hasMoreRefs = !page.endReached, groups = groups, categoryNames = cats, cities = cities, groupFilter = filter, loading = false,
                                 error = if (resolved.incomplete) R.string.err_load else null,
                             ),
                         )
@@ -118,6 +126,28 @@ class SavedViewModel(
             }
         }
         loadEvents()
+    }
+
+    /** Fetches the next page of saved places and adds it to the list; a failure keeps what is shown and offers the button again. */
+    fun loadMore() {
+        val s0 = _ui.value
+        if (!s0.hasMoreRefs || s0.loadingMore || s0.loading) return
+        viewModelScope.launch {
+            _ui.update { it.copy(loadingMore = true) }
+            try {
+                val page = saved.savedPlaceRefsPage(uid, refsCursor)
+                val lookup = saved.placesByIds(page.refs.map { it.placeId })
+                refsCursor = page.cursor ?: refsCursor
+                _ui.update { s ->
+                    val resolved = resolveSavedPlaces(lookup, s.places)
+                    recompute(s.copy(refs = mergeSavedRefs(s.refs, page.refs), places = s.places + resolved.places, hasMoreRefs = !page.endReached, loadingMore = false))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(loadingMore = false, notice = R.string.err_action) }
+            }
+        }
     }
 
     fun loadEvents() {

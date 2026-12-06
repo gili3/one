@@ -10,6 +10,15 @@ const val MAX_PLACE_GROUPS = 20
 /** A place the user saved (`users/{uid}/savedPlaces/{placeId}`); [groupIds] are the user's own collections it belongs to. */
 data class SavedPlaceRef(val placeId: String, val savedAtMillis: Long, val groupIds: List<String> = emptyList())
 
+/** A page of [SavedPlaceRef]s; [cursor] is the last document (null when the page is empty) and [endReached] says no further page exists. */
+data class SavedRefsPage(val refs: List<SavedPlaceRef>, val cursor: com.google.firebase.firestore.DocumentSnapshot?, val endReached: Boolean)
+
+/** [existing] followed by the refs of [more] it does not already hold (a place saved meanwhile can shift between pages). */
+fun mergeSavedRefs(existing: List<SavedPlaceRef>, more: List<SavedPlaceRef>): List<SavedPlaceRef> {
+    val have = existing.mapTo(HashSet()) { it.placeId }
+    return existing + more.filter { have.add(it.placeId) }
+}
+
 /** A private collection of saved places (`users/{uid}/groups/{id}`), design page 6 «مجموعات». */
 data class PlaceGroup(val id: String, val name: String, val createdAtMillis: Long)
 

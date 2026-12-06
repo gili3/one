@@ -109,4 +109,11 @@ class SavedLogicTest {
         val r = resolveSavedPlaces(PlaceLookup(found = mapOf("a" to fresh), failedIds = emptySet()), previous = mapOf("a" to place("a", lat = 15.0)))
         assertEquals(fresh, r.places["a"])
     }
+
+    @Test fun mergeAppendsOnlyRefsNotAlreadyHeldAndKeepsOrder() {
+        val first = listOf(SavedPlaceRef("a", 300), SavedPlaceRef("b", 200))
+        val next = listOf(SavedPlaceRef("b", 200), SavedPlaceRef("c", 100), SavedPlaceRef("c", 90))
+        assertEquals(listOf("a", "b", "c"), mergeSavedRefs(first, next).map { it.placeId })
+        assertEquals(first, mergeSavedRefs(first, emptyList()))
+    }
 }

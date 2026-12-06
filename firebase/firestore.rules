@@ -276,15 +276,25 @@ service cloud.firestore {
         && mediaAt(d.photos, 0, uid, expId) && mediaAt(d.photos, 1, uid, expId) && mediaAt(d.photos, 2, uid, expId)
         && mediaAt(d.photos, 3, uid, expId) && mediaAt(d.photos, 4, uid, expId) && mediaAt(d.photos, 5, uid, expId)
         && (!('videos' in d) || (d.videos is list && d.videos.size() <= 1 && mediaAt(d.videos, 0, uid, expId)))
+        // T21: the poster image of the video (at most one, from the same experience folder); it may be absent (older videos).
+        && (!('videoThumbs' in d) || (d.videoThumbs is list && d.videoThumbs.size() <= 1 && mediaAt(d.videoThumbs, 0, uid, expId)))
         && (!('tags' in d) || (d.tags is list && d.tags.size() <= 4
             && d.tags.hasOnly(['good_service', 'crowded', 'great_food', 'clean', 'good_value', 'quiet'])))
         && d.rating is int && d.rating >= 1 && d.rating <= 5
         && d.visitDate is timestamp && d.visitDate <= request.time;
     }
+    // T28-5: an attendee experience names an event of the same place that has already started; the title is copied from the event, never typed.
+    function validExpEvent(d) {
+      let e = get(/databases/$(database)/documents/events/$(d.eventId)).data;
+      return d.eventId is string && d.eventTitle is string
+        && e.status == 'published' && e.get('placeId', '') == d.placeId && e.startsAt <= request.time && d.eventTitle == e.title;
+    }
+    function expEventOk(d) { return !('eventId' in d) || !('eventTitle' in d) ? !('eventId' in d) && !('eventTitle' in d) : validExpEvent(d); }
+    function expEventKept(d, old) { return d.get('eventId', null) == old.get('eventId', null) && d.get('eventTitle', null) == old.get('eventTitle', null); }
     function validExpCreate(expId) {
       let d = request.resource.data;
       let p = placeDoc(d.placeId);
-      return d.keys().hasOnly(['userId', 'userName', 'placeId', 'placeName', 'areaId', 'lat', 'lng', 'geohash', 'text', 'photos', 'videos', 'tags',
+      return d.keys().hasOnly(['userId', 'userName', 'placeId', 'placeName', 'areaId', 'lat', 'lng', 'geohash', 'text', 'photos', 'videos', 'videoThumbs', 'tags', 'eventId', 'eventTitle',
                                'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['userId', 'userName', 'placeId', 'placeName', 'lat', 'lng', 'geohash', 'text', 'photos',
                             'rating', 'visitDate', 'status', 'likeCount', 'commentCount', 'createdAt', 'updatedAt'])
@@ -294,6 +304,7 @@ service cloud.firestore {
         && d.placeName == p.name && d.lat == p.lat && d.lng == p.lng && d.geohash == p.geohash
         && d.userName == userDoc(request.auth.uid).displayName
         && validExpBody(d, request.auth.uid, expId)
+        && expEventOk(d)
         && d.status == 'pending' && d.likeCount == 0 && d.commentCount == 0
         && d.createdAt == request.time && d.updatedAt == request.time;
     }
@@ -306,7 +317,8 @@ service cloud.firestore {
       allow create: if verified() && canWrite() && validExpCreate(expId);
       // Any edit by the owner sends the review back to moderation.
       allow update: if verified() && canWrite() && resource.data.userId == request.auth.uid
-        && changedKeys().hasOnly(['text', 'photos', 'videos', 'tags', 'rating', 'visitDate', 'status', 'updatedAt'])
+        && changedKeys().hasOnly(['text', 'photos', 'videos', 'videoThumbs', 'tags', 'eventId', 'eventTitle', 'rating', 'visitDate', 'status', 'updatedAt'])
+        && (expEventKept(request.resource.data, resource.data) || expEventOk(request.resource.data))
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt == request.time
         && validExpBody(request.resource.data, request.auth.uid, expId);
@@ -398,7 +410,10 @@ service cloud.firestore {
         && (!('placeId' in d) || (d.placeId is string && d.placeId.size() <= 100))
         && (!('placeName' in d) || (d.placeName is string && d.placeName.size() <= 120))
         && (!('coverUrl' in d) || (d.coverUrl is string && d.coverUrl.size() <= 1000))
-        && d.status in ['published', 'draft', 'cancelled']
+        && d.status in ['published', 'draft', 'cancelled', 'scheduled']
+        && (!('featured' in d) || d.featured is bool)
+        && (!('publishAt' in d) || d.publishAt is timestamp)
+        && (d.status != 'scheduled' || ('publishAt' in d && d.publishAt <= d.startsAt))
         && d.lastModifiedBy == request.auth.uid
         && d.updatedAt == request.time;
     }
@@ -408,12 +423,12 @@ service cloud.firestore {
       allow create: if hasPerm('events.write')
         && request.resource.data.keys().hasAll(['title', 'cityId', 'locationText', 'startsAt', 'status', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.keys().hasOnly(['title', 'description', 'cityId', 'placeId', 'placeName', 'locationText', 'startsAt', 'endsAt',
-                                                'coverUrl', 'status', 'createdAt', 'updatedAt', 'lastModifiedBy'])
+                                                'coverUrl', 'status', 'featured', 'publishAt', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.createdAt == request.time
         && validEventBody(request.resource.data);
       allow update: if hasPerm('events.write')
         && changedKeys().hasOnly(['title', 'description', 'cityId', 'placeId', 'placeName', 'locationText', 'startsAt', 'endsAt',
-                                  'coverUrl', 'status', 'updatedAt', 'lastModifiedBy'])
+                                  'coverUrl', 'status', 'featured', 'publishAt', 'updatedAt', 'lastModifiedBy'])
         && validEventBody(request.resource.data);
       allow delete: if hasPerm('events.write');
     }

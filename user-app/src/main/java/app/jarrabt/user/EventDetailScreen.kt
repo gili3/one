@@ -33,6 +33,9 @@ import app.jarrabt.auth.AuthState
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.EVENT_REPORT_REASONS
 import app.jarrabt.data.Event
+import app.jarrabt.data.Experience
+import androidx.compose.material3.Card
+import androidx.compose.ui.text.style.TextOverflow
 import app.jarrabt.data.ShareKind
 import app.jarrabt.data.formatEventRange
 import app.jarrabt.data.shownInterestedCount
@@ -43,7 +46,10 @@ import java.util.TimeZone
 
 /** Event details: cover, title, when, where, optional link to the place, description, and a report action. */
 @Composable
-fun EventDetailScreen(eventId: String, session: AuthState.SignedIn, onBack: () -> Unit, onOpenPlace: (String) -> Unit) {
+fun EventDetailScreen(
+    eventId: String, session: AuthState.SignedIn, onBack: () -> Unit, onOpenPlace: (String) -> Unit,
+    onShareExperience: (placeId: String, eventId: String, title: String) -> Unit = { _, _, _ -> },
+) {
     val vm: EventDetailViewModel = viewModel(key = "event-$eventId-${session.uid}") { EventDetailViewModel(eventId, if (session.isGuest) "" else session.uid) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val event = ui.event
@@ -74,6 +80,8 @@ fun EventDetailScreen(eventId: String, session: AuthState.SignedIn, onBack: () -
                 event, ui.zone, onOpenPlace, saved = ui.saved, canSave = !session.isGuest, busy = ui.savingBusy, saveFailed = ui.saveFailed, onToggleSaved = vm::toggleSaved,
                 interested = ui.interested, interestedCount = shownInterestedCount(event.interestedCount, ui.interestedAtLoad, ui.interested),
                 interestBusy = ui.interestBusy, interestFailed = ui.interestFailed, onToggleInterested = vm::toggleInterested,
+                attendees = ui.attendeeExperiences, canShareExperience = !session.isGuest,
+                onShareExperience = { onShareExperience(event.placeId, event.id, event.title) },
             )
         }
     }
@@ -84,6 +92,7 @@ private fun EventBody(
     event: Event, zone: TimeZone, onOpenPlace: (String) -> Unit,
     saved: Boolean, canSave: Boolean, busy: Boolean, saveFailed: Boolean, onToggleSaved: () -> Unit,
     interested: Boolean, interestedCount: Int, interestBusy: Boolean, interestFailed: Boolean, onToggleInterested: () -> Unit,
+    attendees: List<Experience>, canShareExperience: Boolean, onShareExperience: () -> Unit,
 ) {
     val whenText = remember(event.startsAtMillis, event.endsAtMillis, zone) {
         formatEventRange(event.startsAtMillis, event.endsAtMillis, zone, Locale.getDefault())
@@ -128,6 +137,28 @@ private fun EventBody(
         }
         if (event.description.isNotBlank()) {
             Text(event.description, style = MaterialTheme.typography.bodyMedium)
+        }
+        // T28-5: attendee experiences. Only for an event at a listed place that has already started (the rules require both).
+        val started = event.startsAtMillis <= System.currentTimeMillis()
+        if (event.placeId.isNotBlank() && (attendees.isNotEmpty() || (started && canShareExperience))) {
+            Text(stringResource(R.string.event_attendees_title), style = MaterialTheme.typography.titleMedium)
+            attendees.forEach { e -> AttendeeExperience(e) }
+            if (started && canShareExperience) {
+                OutlinedButton(onClick = onShareExperience, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.event_share_experience))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttendeeExperience(e: Experience) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(e.userName, style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.event_attendee_rating, e.rating), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }

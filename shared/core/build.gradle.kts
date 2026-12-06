@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.compose.ui.text.google.fonts)
     api(libs.lottie.compose)
     api(libs.shimmer)
+    implementation(libs.coil.compose) // InlineVideo poster image
     api(libs.androidx.splashscreen)
     testImplementation(libs.junit)
 }

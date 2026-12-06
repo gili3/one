@@ -114,6 +114,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.media3.transformer) // T31: compress videos before upload
+    implementation(libs.androidx.media3.effect)
+    implementation(libs.androidx.media3.common)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play.services) // Task.await() for FCM token and topics
     implementation(libs.coil.compose)

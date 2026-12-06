@@ -98,8 +98,12 @@ fun ModerationTab(snackbar: SnackbarHostState, vm: ModerationViewModel = viewMod
                             }
                         }
                     }
-                    e.videos.forEach { url ->
-                        InlineVideo(url, stringResource(R.string.video_play), stringResource(R.string.video_error))
+                    e.videos.forEachIndexed { i, url ->
+                        val poster = e.videoThumbs.getOrNull(i)
+                        InlineVideo(
+                            url, stringResource(R.string.video_play), stringResource(R.string.video_error),
+                            posterUrl = poster,
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val busy = ui.busyId == e.id

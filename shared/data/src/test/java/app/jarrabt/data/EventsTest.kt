@@ -79,4 +79,13 @@ class EventsTest {
         assertEquals(4, expectedDay.get(Calendar.DAY_OF_MONTH)) // the local calendar day, not the UTC one
         assertEquals(justAfterMidnightLocal, combineDateAndTime(pickedUtcMidnight, 0, 30, khartoum))
     }
+
+    @Test fun scheduledEventNeedsAPublishTimeNotAfterItsStart() {
+        val base = draft(status = EVENT_SCHEDULED)
+        assertEquals(EventError.PUBLISH_AT, base.validate())
+        assertEquals(EventError.PUBLISH_AT, base.copy(publishAtMillis = thursday7pm + 1).validate())
+        assertNull(base.copy(publishAtMillis = thursday7pm - 3_600_000).validate())
+        assertNull(base.copy(publishAtMillis = thursday7pm).validate())
+        assertNull(draft(status = EVENT_PUBLISHED).validate()) // publishAt is ignored unless scheduled
+    }
 }

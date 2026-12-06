@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { experienceNotice, commentNotice, eventNotice, wantsNotice, eventsTopic, reminderDue, eventReminderNotice } = require('../functions/lib/notifyLogic.js');
+const { experienceNotice, commentNotice, eventNotice, wantsNotice, eventsTopic, reminderDue, eventReminderNotice, scheduledDue } = require('../functions/lib/notifyLogic.js');
 
 const exp = (over = {}) => ({ userId: 'u1', placeId: 'p1', placeName: 'مقهى النيل', status: 'pending', ...over });
 
@@ -80,4 +80,22 @@ test('T28-3 the reminder goes to one user under the events switch and carries th
   assert.equal(eventReminderNotice({ status: 'draft', title: 'x' }, 'e1', 'u1'), null);
   assert.equal(eventReminderNotice({ status: 'published', title: 'x' }, 'e1', ''), null);
   assert.equal(eventReminderNotice(undefined, 'e1', 'u1'), null);
+});
+
+test('T28-4 a scheduled event is published once its time has come and before it starts, and nothing else is touched', () => {
+  const now = 1_000_000_000; const hour = 3_600_000;
+  const ev = (status) => ({ status });
+  assert.equal(scheduledDue(ev('scheduled'), now - 1, now + hour, now), true);
+  assert.equal(scheduledDue(ev('scheduled'), now, now + hour, now), true, 'exactly on time');
+  assert.equal(scheduledDue(ev('scheduled'), now + 1, now + hour, now), false, 'not yet');
+  assert.equal(scheduledDue(ev('scheduled'), now - hour, now - 1, now), false, 'already started: left to staff');
+  for (const st of ['published', 'draft', 'cancelled', undefined]) assert.equal(scheduledDue(ev(st), now - 1, now + hour, now), false, String(st));
+  assert.equal(scheduledDue(undefined, now - 1, now + hour, now), false);
+  assert.equal(scheduledDue(ev('scheduled'), NaN, now + hour, now), false);
+  assert.equal(scheduledDue(ev('scheduled'), now - 1, NaN, now), false);
+});
+test('T28-4 publishing a scheduled event announces it to its city like a direct publish', () => {
+  const n = eventNotice({ status: 'scheduled', cityId: 'khartoum', title: 'x' }, { status: 'published', cityId: 'khartoum', title: 'x' }, 'e1');
+  assert.equal(n.kind, 'event_new');
+  assert.equal(eventNotice(undefined, { status: 'scheduled', cityId: 'khartoum', title: 'x' }, 'e1'), null);
 });

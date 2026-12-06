@@ -5,7 +5,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 const val EVENT_PUBLISHED = "published"
 const val EVENT_DRAFT = "draft"
 const val EVENT_CANCELLED = "cancelled"
-val EVENT_STATUSES = listOf(EVENT_PUBLISHED, EVENT_DRAFT, EVENT_CANCELLED)
+/** T28-4: hidden from users until `publishAt`, when a function flips it to published. */
+const val EVENT_SCHEDULED = "scheduled"
+val EVENT_STATUSES = listOf(EVENT_PUBLISHED, EVENT_SCHEDULED, EVENT_DRAFT, EVENT_CANCELLED)
 
 /** Limits mirrored by `firestore.rules` (validEventBody). */
 const val EVENT_TITLE_MIN = 2
@@ -31,6 +33,10 @@ data class Event(
     val status: String,
     /** Users who marked interest (T28-2); written by a function, 0 when absent. */
     val interestedCount: Int = 0,
+    /** T28-4: staff highlighted this event; shown first and marked in the app. */
+    val featured: Boolean = false,
+    /** T28-4: when a [EVENT_SCHEDULED] event goes live. */
+    val publishAtMillis: Long? = null,
 )
 
 fun DocumentSnapshot.toEvent(): Event? {
@@ -48,6 +54,8 @@ fun DocumentSnapshot.toEvent(): Event? {
         endsAtMillis = getTimestamp("endsAt")?.toDate()?.time,
         coverUrl = getString("coverUrl").orEmpty(),
         status = getString("status") ?: EVENT_DRAFT, // a document without status is never shown to users
+        featured = getBoolean("featured") == true,
+        publishAtMillis = getTimestamp("publishAt")?.toDate()?.time,
         interestedCount = (getLong("interestedCount") ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
     )
 }
@@ -65,9 +73,11 @@ data class EventDraft(
     val endsAtMillis: Long?,
     val coverUrl: String,
     val status: String,
+    val featured: Boolean = false,
+    val publishAtMillis: Long? = null,
 )
 
-enum class EventError { TITLE, DESCRIPTION, CITY, LOCATION, START, END_BEFORE_START, STATUS }
+enum class EventError { TITLE, DESCRIPTION, CITY, LOCATION, START, END_BEFORE_START, STATUS, PUBLISH_AT }
 
 /** First problem found, or null when the draft can be saved. Same limits as the Firestore rules. */
 fun EventDraft.validate(): EventError? {
@@ -81,5 +91,7 @@ fun EventDraft.validate(): EventError? {
     val end = endsAtMillis
     if (end != null && end < start) return EventError.END_BEFORE_START
     if (status !in EVENT_STATUSES) return EventError.STATUS
+    // A scheduled event needs a publish time that is not after its start (same as the rules); other statuses ignore it.
+    if (status == EVENT_SCHEDULED && (publishAtMillis == null || publishAtMillis > start)) return EventError.PUBLISH_AT
     return null
 }

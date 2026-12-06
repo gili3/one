@@ -4,7 +4,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions/v2';
 import { db, REGION } from './common';
-import { Notice, REMINDER_MAX_LEAD_MS, commentNotice, eventNotice, eventReminderNotice, experienceNotice, reminderDue, wantsNotice } from './notifyLogic';
+import { Notice, REMINDER_MAX_LEAD_MS, commentNotice, eventNotice, eventReminderNotice, experienceNotice, reminderDue, scheduledDue, wantsNotice } from './notifyLogic';
 
 const MAX_DEVICES = 20; // a user never needs more; extra stale tokens are ignored (and removed when FCM reports them dead)
 const DEAD = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
@@ -83,5 +83,28 @@ export const sendEventReminders = onSchedule({ schedule: 'every 15 minutes', reg
       await Promise.all(list.slice(i, i + REMINDER_BATCH).map((uid) => deliver(eventReminderNotice(doc.data(), doc.id, uid))));
     }
     logger.info('event reminder sent', { eventId: doc.id, recipients: list.length });
+  }
+});
+
+/**
+ * T28-4: every 5 minutes publishes the scheduled events whose `publishAt` has come. The flip happens in a transaction that re-checks the status,
+ * so two overlapping runs cannot both publish; `onEventNotify` then announces the new event to its city (status changed to published).
+ * The query filters `status == 'scheduled'` (composite index `events(status, publishAt)`): without it, events that were already published keep
+ * their old `publishAt` and, after 100 of them, filled the whole page so no new scheduled event was ever reached.
+ */
+export const publishScheduledEvents = onSchedule({ schedule: 'every 5 minutes', region: REGION, timeoutSeconds: 120 }, async () => {
+  const now = Date.now();
+  const due = await db.collection('events').where('status', '==', 'scheduled').where('publishAt', '<=', Timestamp.fromMillis(now)).orderBy('publishAt').limit(100).get();
+  for (const doc of due.docs) {
+    const publishAt = (doc.get('publishAt') as Timestamp | undefined)?.toMillis() ?? NaN;
+    const startsAt = (doc.get('startsAt') as Timestamp | undefined)?.toMillis() ?? NaN;
+    if (!scheduledDue(doc.data(), publishAt, startsAt, now)) continue;
+    const flipped = await db.runTransaction(async (t) => {
+      const fresh = await t.get(doc.ref);
+      if (!scheduledDue(fresh.data(), publishAt, startsAt, now)) return false;
+      t.update(doc.ref, { status: 'published', updatedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (flipped) logger.info('scheduled event published', { eventId: doc.id });
   }
 });

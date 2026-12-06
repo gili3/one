@@ -44,6 +44,8 @@ class UploadLogicTest {
         val rule = Regex("[A-Za-z0-9_-]{1,64}\\.(jpg|jpeg|png|webp|mp4)") // storage.rules experiences/{uid}/{expId}/{fileName}
         assertTrue(rule.matches(uploadFileName(key, 'p', 5)))
         assertTrue(rule.matches(uploadFileName(key, 'v', 0)))
+        assertEquals("${key}_t0.jpg", uploadFileName(key, 't', 0))
+        assertTrue(rule.matches(uploadFileName(key, 't', 0)))
     }
 
     @Test fun fiveRetriesProduceTheSameFileNamesSoNothingIsDuplicated() {

@@ -40,6 +40,17 @@ class SavedRepository(private val db: FirebaseFirestore) {
             .get().await().documents.map { it.toSavedPlaceRef() }
 
     /**
+     * One page ([SAVED_LIMIT] refs) of saved places, newest first, after [cursor] (null = the first page). The favourites screen loads the
+     * first page on every visit and the next ones only when the person taps «عرض المزيد» (same single-field index as [savedPlaceRefs]).
+     */
+    suspend fun savedPlaceRefsPage(uid: String, cursor: DocumentSnapshot?): SavedRefsPage {
+        var q: Query = user(uid).collection("savedPlaces").orderBy("createdAt", Query.Direction.DESCENDING)
+        if (cursor != null) q = q.startAfter(cursor)
+        val snap = q.limit(SAVED_LIMIT).get().await()
+        return SavedRefsPage(snap.documents.map { it.toSavedPlaceRef() }, snap.documents.lastOrNull(), snap.size() < SAVED_LIMIT)
+    }
+
+    /**
      * Places that are still readable (active) in `found`. Archived or deleted ones are simply absent; ones that could not be read
      * (network, timeout) are in `failedIds`, so the caller can tell «removed» from «failed» (U-06).
      */
