@@ -142,13 +142,15 @@ test('experience may carry at most one video URL; videos must be a list', async 
 });
 test('T21 a video poster: one image URL from the own experience folder, optional, list only', async () => {
   const v = expUrl('u1', 'p1_u1', 'v.mp4'), t = expUrl('u1', 'p1_u1', 't.jpg');
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [t] })));
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v] })), 'older videos have no poster');
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [t, expUrl('u1', 'p1_u1', 't2.jpg')] })), 'at most one');
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: t })), 'must be a list');
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: ['https://evil.example.com/t.jpg'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [`${OTHER_BUCKET}experiences%2Fu1%2Fp1_u1%2Ft.jpg?alt=media&token=t`] })), 'foreign bucket');
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [v], videoThumbs: [expUrl('u2', 'p1_u2', 't.jpg')] })), "someone else's folder");
+  // Each write starts from an empty database: a second write to the same id would be an update, which other rules judge.
+  const put = async (over) => { await env.clearFirestore(); return setDoc(doc(as('u1'), 'experiences/p1_u1'), exp(over)); };
+  await assertSucceeds(put({ videos: [v], videoThumbs: [t] }));
+  await assertSucceeds(put({ videos: [v] }), 'older videos have no poster');
+  await assertFails(put({ videos: [v], videoThumbs: [t, expUrl('u1', 'p1_u1', 't2.jpg')] }), 'at most one');
+  await assertFails(put({ videos: [v], videoThumbs: t }), 'must be a list');
+  await assertFails(put({ videos: [v], videoThumbs: ['https://evil.example.com/t.jpg'] }));
+  await assertFails(put({ videos: [v], videoThumbs: [`${OTHER_BUCKET}experiences%2Fu1%2Fp1_u1%2Ft.jpg?alt=media&token=t`] }), 'foreign bucket');
+  await assertFails(put({ videos: [v], videoThumbs: [expUrl('u2', 'p1_u2', 't.jpg')] }), "someone else's folder");
 });
 test('T21 the owner can add or replace the poster in an edit; another user cannot', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {

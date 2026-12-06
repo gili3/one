@@ -18,8 +18,8 @@ class EventsTest {
 
     private fun draft(
         title: String = "أمسية شعرية", description: String = "", cityId: String = "khartoum", location: String = "المقرن",
-        start: Long? = thursday7pm, end: Long? = null, status: String = EVENT_PUBLISHED,
-    ) = EventDraft(null, title, description, cityId, "", "", location, start, end, "", status)
+        start: Long? = thursday7pm, end: Long? = null, status: String = EVENT_PUBLISHED, publishAt: Long? = null,
+    ) = EventDraft(null, title, description, cityId, "", "", location, start, end, "", status, publishAtMillis = publishAt)
 
     // ---- validation (mirrors firestore.rules validEventBody) ----
     @Test fun validDraftPasses() = assertNull(draft().validate())
@@ -45,7 +45,15 @@ class EventsTest {
     }
     @Test fun unknownStatusFails() {
         assertEquals(EventError.STATUS, draft(status = "live").validate())
-        EVENT_STATUSES.forEach { assertNull(draft(status = it).validate()) }
+        // A scheduled event also needs its publish time (T28-4), so give every status one that is valid for it.
+        EVENT_STATUSES.forEach { assertNull(draft(status = it, publishAt = thursday7pm - hour).validate()) }
+    }
+    @Test fun scheduledNeedsPublishTimeNotAfterStart() {
+        assertEquals(EventError.PUBLISH_AT, draft(status = EVENT_SCHEDULED).validate())
+        assertEquals(EventError.PUBLISH_AT, draft(status = EVENT_SCHEDULED, publishAt = thursday7pm + 1).validate())
+        assertNull(draft(status = EVENT_SCHEDULED, publishAt = thursday7pm).validate())
+        // Other statuses ignore the publish time.
+        assertNull(draft(status = EVENT_DRAFT, publishAt = thursday7pm + hour).validate())
     }
 
     // ---- date formatting (English locale: the structure is what is under test) ----
