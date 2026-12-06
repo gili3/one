@@ -71,7 +71,7 @@ android {
     }
 
     // T14: issues present when the baseline was taken are ignored; any new one fails `lintDebug` (and CI).
-    // Regenerate with the "Lint baseline" workflow (or `./gradlew :admin-app:updateLintBaseline`) only after fixing what you can.
+    // Regenerate with the "Bootstrap" workflow (refresh) (or `./gradlew :admin-app:updateLintBaseline`) only after fixing what you can.
     lint {
         checkReleaseBuilds = false
         checkDependencies = true // also lint :shared:* (their issues are recorded in this app's baseline)

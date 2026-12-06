@@ -85,7 +85,7 @@
 
 **عليك أنت قبل أي مستخدم حقيقي**
 1. انشر على `staging` بالترتيب: `indexes` (انتظر Enabled) ← `functions` ← `rules`، ثم Set Super Admin. بعد نشر `rules` تفشل بعض كتابات الإصدارات القديمة (حد المعدل T11)، فانشر التطبيق الجديد معها أو قبلها ثم ارفع `minUserVersionCode`. فهرس `interestedEvents.eventId` وفهرس `experiences(eventId,…)` وفهرس `events(status, publishAt)` (إصلاح: استعلام النشر المجدول بلا حالة كان يتوقف بعد 100 فعالية منشورة سابقاً) ودوال `publishScheduledEvents` و `onEventInterestWritten` و`sendEventReminders` جديدتان (الأخيرة تحتاج Cloud Scheduler وBlaze).
-2. شغّل workflows: `Generate npm lockfiles` و`Lint baseline` واحفظ الناتج.
+2. أضف `package-lock.json` في `firebase/` وفي `firebase/functions/`، ثم شغّل workflow `Bootstrap` (يدمج lockfiles وlint baseline ويرفع الناتج إلى الفرع مباشرةً بلا Pull Request؛ ما كان موجوداً يُترك). بعدها شغّل CI يدوياً على الفرع.
 3. نسخ احتياطي لـFirestore (PITR أو تصدير) مع تجربة استعادة، وتنبيه ميزانية، وتقييد مفتاح الخرائط بالحزمة والبصمة.
 4. App Check: سجّل debug token وراقب يوماً أو يومين ثم فعّل Enforce (`ENFORCE_APP_CHECK`).
 5. مشروع Firebase للإنتاج منفصل (بدّل أسرار `production`)، وبيئتا `staging` و`production` ومتغير `FIREBASE_TOOLS_VERSION`.

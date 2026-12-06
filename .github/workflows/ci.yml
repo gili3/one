@@ -74,7 +74,7 @@ jobs:
 
   lint:
     # T14: blocks the PR / push once both baselines are committed (lint-baseline.xml in user-app and admin-app, made by the
-    # "Lint baseline" workflow). Until then it is skipped with a warning, because lint without a baseline would fail on
+    # "Bootstrap" workflow). Until then it is skipped with a warning, because lint without a baseline would fail on
     # issues that already exist. Not part of the android/firebase scopes used by Build release and Deploy Firebase.
     if: inputs.scope == ''
     runs-on: ubuntu-latest
@@ -85,7 +85,7 @@ jobs:
         id: base
         run: |
           if [ -f user-app/lint-baseline.xml ] && [ -f admin-app/lint-baseline.xml ]; then echo "have=true" >> "$GITHUB_OUTPUT"
-          else echo "::warning::Lint is not enforced yet: run the 'Lint baseline' workflow and commit user-app/lint-baseline.xml and admin-app/lint-baseline.xml."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
+          else echo "::warning::Lint is not enforced yet: run the 'Bootstrap' workflow (it commits user-app/lint-baseline.xml and admin-app/lint-baseline.xml)."; echo "have=false" >> "$GITHUB_OUTPUT"; fi
       - if: steps.base.outputs.have == 'true'
         uses: ./.github/actions/setup-android
       - if: steps.base.outputs.have == 'true'
