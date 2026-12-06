@@ -142,8 +142,12 @@ test('experience may carry at most one video URL; videos must be a list', async 
 });
 test('T21 a video poster: one image URL from the own experience folder, optional, list only', async () => {
   const v = expUrl('u1', 'p1_u1', 'v.mp4'), t = expUrl('u1', 'p1_u1', 't.jpg');
-  // Each write starts from an empty database: a second write to the same id would be an update, which other rules judge.
-  const put = async (over) => { await env.clearFirestore(); return setDoc(doc(as('u1'), 'experiences/p1_u1'), exp(over)); };
+  // Each write is a create: remove only the experience between writes (the seeded place and user must stay), because a second
+  // write to the same id would be an update, which other rules judge.
+  const put = async (over) => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'experiences/p1_u1')); });
+    return setDoc(doc(as('u1'), 'experiences/p1_u1'), exp(over));
+  };
   await assertSucceeds(put({ videos: [v], videoThumbs: [t] }));
   await assertSucceeds(put({ videos: [v] }), 'older videos have no poster');
   await assertFails(put({ videos: [v], videoThumbs: [t, expUrl('u1', 'p1_u1', 't2.jpg')] }), 'at most one');
