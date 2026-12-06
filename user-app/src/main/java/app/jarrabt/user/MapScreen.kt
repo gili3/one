@@ -265,7 +265,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             // T21: the selected place is drawn again on top, larger and ringed (cluster item bitmaps are not redrawn on selection).
             ui.selected?.takeIf { it.lat != 0.0 || it.lng != 0.0 }?.let { p ->
                 val pos = remember(p.id) { MarkerState(position = LatLng(p.lat, p.lng)) }
-                MarkerComposable(keys = arrayOf<Any?>(p.id, markerImages[p.id]), state = pos, zIndex = 2f, onClick = { true }) {
+                MarkerComposable(keys = arrayOf<Any>(p.id, markerImages[p.id] ?: Unit), state = pos, zIndex = 2f, onClick = { true }) {
                     PlaceMarker(p, markerImages[p.id], selected = true)
                 }
             }
