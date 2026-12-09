@@ -1,24 +1,20 @@
 name: Deploy Firebase
 
-# Manual only. No tests: it publishes straight away.
+# Manual only. Production only.
+# For "rules" and "all" the rules tests run first (same run); if they fail, nothing is published.
 # "all" = indexes, then functions, then rules (Firestore + Storage).
 on:
   workflow_dispatch:
     inputs:
-      environment:
-        description: GitHub Environment holding FIREBASE_SA and FIREBASE_PROJECT
-        type: choice
-        options: [staging, production]
-        default: staging
       step:
         description: What to publish
         type: choice
         options: [indexes, rules, functions, all]
         default: all
-      confirm_project:
-        description: Production only. Type the exact Firebase project id (FIREBASE_PROJECT).
-        type: string
-        default: ''
+      skip_tests:
+        description: Skip the rules tests (emergency only).
+        type: boolean
+        default: false
       force:
         description: Functions only. Apply trigger changes and delete removed functions (--force).
         type: boolean
@@ -28,14 +24,35 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ inputs.environment }}
+  group: deploy-production
   cancel-in-progress: false
 
 jobs:
+  test:
+    if: ${{ !inputs.skip_tests && (inputs.step == 'rules' || inputs.step == 'all') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5   # the emulators need a recent JDK
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Install
+        run: npm --prefix firebase ci
+      - name: Tests (emulators)
+        working-directory: firebase
+        env:
+          FT: ${{ vars.FIREBASE_TOOLS_VERSION }}
+        run: npx --yes "firebase-tools@${FT:-latest}" emulators:exec --only firestore,storage --project demo-test "npm test"
+
   deploy:
+    needs: test
+    # Runs when the tests passed, or were not needed / skipped. Never when they failed.
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    environment: production
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -50,13 +67,8 @@ jobs:
           STAFF_GOOGLE_ONLY: ${{ vars.STAFF_GOOGLE_ONLY }}
           STEP: ${{ inputs.step }}
           FORCE: ${{ inputs.force }}
-          ENV_NAME: ${{ inputs.environment }}
-          CONFIRM_PROJECT: ${{ inputs.confirm_project }}
         run: |
           { [ -n "$SA_JSON" ] && [ -n "$PROJECT_ID" ]; } || { echo "::error::Missing FIREBASE_SA or FIREBASE_PROJECT in this environment"; exit 1; }
-          if [ "$ENV_NAME" = "production" ] && [ "$CONFIRM_PROJECT" != "$PROJECT_ID" ]; then
-            echo "::error::Production: set confirm_project to the exact production project id."; exit 1
-          fi
           echo "$SA_JSON" | base64 -d > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           cd firebase
