@@ -205,3 +205,9 @@
 
 ## 6. ما تبقى
 فحص TalkBack وقياس الأداء على جهاز (من الدفعة 8)، وفحص بنود D04 وD06–D14 بندًا بندًا، وتحديث `ADVANCED_PLAN.md` ليطابق الشيفرة (N-06).
+
+## Fix 3 (after device test of B8)
+- Comments failed with FAILED_PRECONDITION: the page query is `experienceId == , status == , orderBy createdAt DESC`; only the ASC index existed. Added the DESC composite index to `firebase/firestore.indexes.json` (ASC kept). Deploy indexes and wait for Enabled.
+- Place overview reorganised into cards: hours show today only with "عرض الأسبوع كاملًا"; address/phone/links merged into one contact card of tappable rows; amenities wrap in a card.
+- Pull-to-refresh (`RefreshBox`) on Home, Search, Saved, Place, Profile, My experiences, Ratings, Event detail.
+- Not built or run here; CI decides.

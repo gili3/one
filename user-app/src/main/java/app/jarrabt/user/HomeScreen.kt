@@ -84,108 +84,110 @@ fun HomeScreen(
     }
     LaunchedEffect(nearEnd, ui.top.size, ui.loading, ui.loadingMore, ui.topEndReached) { if (nearEnd) vm.loadMore() }
 
-    LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (userName.isNotBlank()) {
-                        Text(stringResource(R.string.home_hello, userName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    RefreshBox(loading = ui.loading, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (userName.isNotBlank()) {
+                            Text(stringResource(R.string.home_hello, userName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        if (onNotifications != null) {
+                            androidx.compose.material3.IconButton(onClick = onNotifications) {
+                                androidx.compose.material3.BadgedBox(badge = { if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
+                                    Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.notifs_open))
+                                }
+                            }
+                        }
                     }
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    if (onNotifications != null) {
-                        androidx.compose.material3.IconButton(onClick = onNotifications) {
-                            androidx.compose.material3.BadgedBox(badge = { if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
-                                Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.notifs_open))
+                    Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.headlineMedium)
+                    SearchEntry(onClick = onSearch)
+                    if (ui.cities.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(ui.cities, key = { it.id }) { c ->
+                                FilterChip(selected = c.id == ui.cityId, onClick = { vm.selectCity(c.id) }, label = { Text(c.name) })
                             }
                         }
                     }
                 }
-                Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.headlineMedium)
-                SearchEntry(onClick = onSearch)
-                if (ui.cities.size > 1) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ui.cities, key = { it.id }) { c ->
-                            FilterChip(selected = c.id == ui.cityId, onClick = { vm.selectCity(c.id) }, label = { Text(c.name) })
+            }
+
+            item { Text(stringResource(R.string.home_nearby), style = MaterialTheme.typography.titleMedium) }
+            item {
+                val nearby = ui.nearby
+                when {
+                    ui.nearbyLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    ui.nearbyFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LoadErrorText("home.nearby")
+                        OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
+                    }
+                    nearby == null -> NeedLocationCard(onAllow = location.ask)
+                    nearby.isEmpty() -> Text(stringResource(R.string.home_nearby_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(nearby, key = { it.place.id }) { n ->
+                            NearbyCard(n, ui.categoryNames[n.place.categoryId], onClick = { onOpen(n.place.id) })
                         }
                     }
                 }
             }
-        }
 
-        item { Text(stringResource(R.string.home_nearby), style = MaterialTheme.typography.titleMedium) }
-        item {
-            val nearby = ui.nearby
+            val (ongoing, comingUp) = splitOngoing(ui.events, System.currentTimeMillis(), zoneForCity(ui.cities, ui.cityId))
+            if (ongoing.isNotEmpty()) {
+                item(key = "events_ongoing_title") { Text(stringResource(R.string.home_events_ongoing), style = MaterialTheme.typography.titleMedium) }
+                items(ongoing, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
+            }
+            item(key = "events_title") { Text(stringResource(R.string.home_events), style = MaterialTheme.typography.titleMedium) }
             when {
-                ui.nearbyLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                ui.nearbyFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LoadErrorText("home.nearby")
-                    OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
+                ui.eventsLoading -> item(key = "events_loading") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+                ui.eventsFailed -> item(key = "events_failed") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LoadErrorText("home.events")
+                        OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
+                    }
                 }
-                nearby == null -> NeedLocationCard(onAllow = location.ask)
-                nearby.isEmpty() -> Text(stringResource(R.string.home_nearby_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(nearby, key = { it.place.id }) { n ->
-                        NearbyCard(n, ui.categoryNames[n.place.categoryId], onClick = { onOpen(n.place.id) })
+                comingUp.isEmpty() -> item(key = "events_empty") {
+                    Text(stringResource(R.string.home_events_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                else -> items(comingUp, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
+            }
+
+            // Batch 5: the newest experiences, without blocked authors. Nothing is drawn while empty so a quiet start adds no empty heading.
+            val latest = ui.latest.filter { it.userId !in blocked }.take(HOME_LATEST_SHOWN)
+            if (latest.isNotEmpty() || ui.latestFailed) item(key = "latest_title") { Text(stringResource(R.string.home_latest), style = MaterialTheme.typography.titleMedium) }
+            when {
+                ui.latestFailed && latest.isEmpty() -> item(key = "latest_failed") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LoadErrorText("home.latest")
+                        OutlinedButton(onClick = vm::loadLatest) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+                latest.isNotEmpty() -> item(key = "latest_row") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(latest, key = { it.id }) { e -> LatestExperienceCard(e, onClick = { onOpen(e.placeId) }) }
                     }
                 }
             }
-        }
 
-        val (ongoing, comingUp) = splitOngoing(ui.events, System.currentTimeMillis(), zoneForCity(ui.cities, ui.cityId))
-        if (ongoing.isNotEmpty()) {
-            item(key = "events_ongoing_title") { Text(stringResource(R.string.home_events_ongoing), style = MaterialTheme.typography.titleMedium) }
-            items(ongoing, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
-        }
-        item(key = "events_title") { Text(stringResource(R.string.home_events), style = MaterialTheme.typography.titleMedium) }
-        when {
-            ui.eventsLoading -> item(key = "events_loading") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-            ui.eventsFailed -> item(key = "events_failed") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LoadErrorText("home.events")
-                    OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
-                }
+            item { Text(stringResource(R.string.home_top), style = MaterialTheme.typography.titleMedium) }
+            items(ui.top, key = { it.id }) { place ->
+                PlaceCard(place, ui.categoryNames[place.categoryId], onClick = { onOpen(place.id) })
             }
-            comingUp.isEmpty() -> item(key = "events_empty") {
-                Text(stringResource(R.string.home_events_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            else -> items(comingUp, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
-        }
-
-        // Batch 5: the newest experiences, without blocked authors. Nothing is drawn while empty so a quiet start adds no empty heading.
-        val latest = ui.latest.filter { it.userId !in blocked }.take(HOME_LATEST_SHOWN)
-        if (latest.isNotEmpty() || ui.latestFailed) item(key = "latest_title") { Text(stringResource(R.string.home_latest), style = MaterialTheme.typography.titleMedium) }
-        when {
-            ui.latestFailed && latest.isEmpty() -> item(key = "latest_failed") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LoadErrorText("home.latest")
-                    OutlinedButton(onClick = vm::loadLatest) { Text(stringResource(R.string.retry)) }
-                }
-            }
-            latest.isNotEmpty() -> item(key = "latest_row") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(latest, key = { it.id }) { e -> LatestExperienceCard(e, onClick = { onOpen(e.placeId) }) }
-                }
-            }
-        }
-
-        item { Text(stringResource(R.string.home_top), style = MaterialTheme.typography.titleMedium) }
-        items(ui.top, key = { it.id }) { place ->
-            PlaceCard(place, ui.categoryNames[place.categoryId], onClick = { onOpen(place.id) })
-        }
-        item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    ui.loading -> CircularProgressIndicator()
-                    ui.failed -> {
-                        LoadErrorText("home.load")
-                        OutlinedButton(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        ui.loading -> CircularProgressIndicator()
+                        ui.failed -> {
+                            LoadErrorText("home.load")
+                            OutlinedButton(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
+                        }
+                        ui.loadingMore -> CircularProgressIndicator()
+                        ui.loadMoreFailed -> {
+                            LoadErrorText("home.more")
+                            OutlinedButton(onClick = { vm.loadMore(manual = true) }) { Text(stringResource(R.string.retry)) }
+                        }
+                        ui.top.isEmpty() -> Text(stringResource(R.string.empty_places))
                     }
-                    ui.loadingMore -> CircularProgressIndicator()
-                    ui.loadMoreFailed -> {
-                        LoadErrorText("home.more")
-                        OutlinedButton(onClick = { vm.loadMore(manual = true) }) { Text(stringResource(R.string.retry)) }
-                    }
-                    ui.top.isEmpty() -> Text(stringResource(R.string.empty_places))
                 }
             }
         }

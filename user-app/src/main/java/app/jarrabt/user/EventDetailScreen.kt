@@ -56,34 +56,36 @@ fun EventDetailScreen(
     val event = ui.event
     LaunchedEffect(Unit) { vm.refreshSaved() }
 
-    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
-            // Events have no user author: reporting only (no blocking), with event-specific reasons. Hidden for guests.
-            if (event != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ShareButton(ShareKind.EVENT, event.id, event.title, event.placeName.ifBlank { event.locationText })
-                    SafetyMenu(
-                        targetType = "event", targetId = event.id, authorId = "", session = session,
-                        reasons = EVENT_REPORT_REASONS, canBlock = false,
-                    )
+    RefreshBox(loading = ui.loading, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
+                // Events have no user author: reporting only (no blocking), with event-specific reasons. Hidden for guests.
+                if (event != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShareButton(ShareKind.EVENT, event.id, event.title, event.placeName.ifBlank { event.locationText })
+                        SafetyMenu(
+                            targetType = "event", targetId = event.id, authorId = "", session = session,
+                            reasons = EVENT_REPORT_REASONS, canBlock = false,
+                        )
+                    }
                 }
             }
-        }
-        when {
-            ui.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            ui.failed -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LoadErrorText("event.load")
-                Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+            when {
+                ui.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                ui.failed -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LoadErrorText("event.load")
+                    Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+                }
+                event == null -> Text(stringResource(R.string.event_unavailable), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                else -> EventBody(
+                    event, ui.zone, onOpenPlace, saved = ui.saved, canSave = !session.isGuest, busy = ui.savingBusy, saveFailed = ui.saveFailed, onToggleSaved = vm::toggleSaved,
+                    interested = ui.interested, interestedCount = shownInterestedCount(event.interestedCount, ui.interestedAtLoad, ui.interested),
+                    interestBusy = ui.interestBusy, interestFailed = ui.interestFailed, onToggleInterested = vm::toggleInterested,
+                    attendees = ui.attendeeExperiences, canShareExperience = !session.isGuest,
+                    onShareExperience = { onShareExperience(event.placeId, event.id, event.title) },
+                )
             }
-            event == null -> Text(stringResource(R.string.event_unavailable), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            else -> EventBody(
-                event, ui.zone, onOpenPlace, saved = ui.saved, canSave = !session.isGuest, busy = ui.savingBusy, saveFailed = ui.saveFailed, onToggleSaved = vm::toggleSaved,
-                interested = ui.interested, interestedCount = shownInterestedCount(event.interestedCount, ui.interestedAtLoad, ui.interested),
-                interestBusy = ui.interestBusy, interestFailed = ui.interestFailed, onToggleInterested = vm::toggleInterested,
-                attendees = ui.attendeeExperiences, canShareExperience = !session.isGuest,
-                onShareExperience = { onShareExperience(event.placeId, event.id, event.title) },
-            )
         }
     }
 }

@@ -64,25 +64,27 @@ fun MyExperiencesScreen(
             TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.btn_back)) }
             OutlinedButton(onClick = vm::load, enabled = !ui.loading, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text(stringResource(R.string.myexp_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
-            ui.actionError?.let { msg -> item { Text(stringResource(msg), color = MaterialTheme.colorScheme.error) } }
-            items(ui.items, key = { it.id }) { e ->
-                ExperienceRow(e, busy = ui.deletingId == e.id, onOpenPlace = onOpenPlace, onEdit = onEdit, onDelete = { confirm = e })
-            }
-            item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when {
-                        ui.loading || ui.loadingMore -> CircularProgressIndicator()
-                        ui.error != null -> {
-                            LoadErrorText("myexp.load", ui.error!!)
-                            OutlinedButton(onClick = { if (ui.items.isEmpty()) vm.load() else vm.loadMore() }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text(stringResource(R.string.retry))
+        RefreshBox(loading = ui.loading, onRefresh = vm::load, modifier = Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text(stringResource(R.string.myexp_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }
+                ui.actionError?.let { msg -> item { Text(stringResource(msg), color = MaterialTheme.colorScheme.error) } }
+                items(ui.items, key = { it.id }) { e ->
+                    ExperienceRow(e, busy = ui.deletingId == e.id, onOpenPlace = onOpenPlace, onEdit = onEdit, onDelete = { confirm = e })
+                }
+                item {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            ui.loading || ui.loadingMore -> CircularProgressIndicator()
+                            ui.error != null -> {
+                                LoadErrorText("myexp.load", ui.error!!)
+                                OutlinedButton(onClick = { if (ui.items.isEmpty()) vm.load() else vm.loadMore() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text(stringResource(R.string.retry))
+                                }
                             }
-                        }
-                        ui.items.isEmpty() -> Text(stringResource(R.string.myexp_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        !ui.endReached -> OutlinedButton(onClick = vm::loadMore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.myexp_load_more))
+                            ui.items.isEmpty() -> Text(stringResource(R.string.myexp_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            !ui.endReached -> OutlinedButton(onClick = vm::loadMore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.myexp_load_more))
+                            }
                         }
                     }
                 }

@@ -101,82 +101,84 @@ fun ProfileScreen(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val headerHeight = statusTop + 112.dp
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.fillMaxWidth().height(headerHeight)
-                    .background(Brush.verticalGradient(listOf(JarrabtColors.DeepTeal, JarrabtColors.DeepTealDark))),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = statusTop).padding(horizontal = 16.dp).height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+    RefreshBox(loading = ui.loading, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier.fillMaxWidth().height(headerHeight)
+                        .background(Brush.verticalGradient(listOf(JarrabtColors.DeepTeal, JarrabtColors.DeepTealDark))),
                 ) {
-                    Text(
-                        stringResource(R.string.tab_account), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
-                        color = JarrabtColors.SoftIvory, modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title), tint = JarrabtColors.SoftIvory)
-                    }
-                }
-            }
-            Column(
-                Modifier.fillMaxWidth().padding(top = headerHeight - AVATAR_SIZE / 2).padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(AVATAR_SIZE)) {
-                    Avatar(name, photoUrl, AVATAR_SIZE)
-                    if (ui.avatarBusy) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    // 44dp touch target around a small 32dp badge.
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(44.dp).clip(CircleShape).clickable(enabled = !ui.avatarBusy, onClick = pickAvatar),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = statusTop).padding(horizontal = 16.dp).height(56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.prof_avatar_change),
-                                tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp),
-                            )
+                        Text(
+                            stringResource(R.string.tab_account), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                            color = JarrabtColors.SoftIvory, modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title), tint = JarrabtColors.SoftIvory)
                         }
                     }
                 }
-                ui.avatarError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
-                Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-                if (bio.isNotBlank()) {
-                    Text(bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                }
-
-                val nf = NumberFormat.getIntegerInstance(Locale.getDefault())
-                val stats = ui.stats
-                StatsCard(
-                    listOf(
-                        (stats?.experiences?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_experiences),
-                        (stats?.saved?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_saved),
-                        (stats?.published?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_ratings),
-                    ),
-                )
-
-                Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.prof_edit)) }
-
-                MyExperiencesEntry(rejected = ui.rejected, onClick = onMyExperiences)
-
-                Text(
-                    stringResource(R.string.prof_photos_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                when {
-                    ui.loading -> CircularProgressIndicator()
-                    ui.error != null -> {
-                        LoadErrorText("profile.load", ui.error!!, TextAlign.Center)
-                        OutlinedButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+                Column(
+                    Modifier.fillMaxWidth().padding(top = headerHeight - AVATAR_SIZE / 2).padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(AVATAR_SIZE)) {
+                        Avatar(name, photoUrl, AVATAR_SIZE)
+                        if (ui.avatarBusy) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        // 44dp touch target around a small 32dp badge.
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(44.dp).clip(CircleShape).clickable(enabled = !ui.avatarBusy, onClick = pickAvatar),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.prof_avatar_change),
+                                    tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
-                    ui.photos.isEmpty() -> Text(
-                        stringResource(R.string.prof_photos_empty), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    ui.avatarError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                    Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                    if (bio.isNotBlank()) {
+                        Text(bio, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    }
+
+                    val nf = NumberFormat.getIntegerInstance(Locale.getDefault())
+                    val stats = ui.stats
+                    StatsCard(
+                        listOf(
+                            (stats?.experiences?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_experiences),
+                            (stats?.saved?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_saved),
+                            (stats?.published?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_ratings),
+                        ),
                     )
-                    else -> PhotoGrid(ui.photos, onOpenPlace)
+
+                    Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.prof_edit)) }
+
+                    MyExperiencesEntry(rejected = ui.rejected, onClick = onMyExperiences)
+
+                    Text(
+                        stringResource(R.string.prof_photos_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    when {
+                        ui.loading -> CircularProgressIndicator()
+                        ui.error != null -> {
+                            LoadErrorText("profile.load", ui.error!!, TextAlign.Center)
+                            OutlinedButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
+                        }
+                        ui.photos.isEmpty() -> Text(
+                            stringResource(R.string.prof_photos_empty), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                        )
+                        else -> PhotoGrid(ui.photos, onOpenPlace)
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }

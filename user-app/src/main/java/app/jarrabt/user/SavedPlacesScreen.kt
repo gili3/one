@@ -115,92 +115,94 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
             BrandChip(selected = ui.tab == SavedTab.GROUPS, label = stringResource(R.string.sav_tab_groups), onClick = { vm.selectTab(SavedTab.GROUPS) }, compact = true)
         }
 
-        LazyColumn(
-            Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (ui.tab) {
-                SavedTab.PLACES -> {
-                    ui.activeGroup?.let { g ->
-                        item(key = "group_header") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.sav_group_header, g.name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                TextButton(onClick = vm::clearGroup) { Text(stringResource(R.string.sav_show_all)) }
+        RefreshBox(loading = ui.loading || ui.eventsLoading, onRefresh = { if (ui.tab == SavedTab.EVENTS) vm.loadEvents() else vm.load() }, modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (ui.tab) {
+                    SavedTab.PLACES -> {
+                        ui.activeGroup?.let { g ->
+                            item(key = "group_header") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.sav_group_header, g.name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = vm::clearGroup) { Text(stringResource(R.string.sav_show_all)) }
+                                }
                             }
                         }
-                    }
-                    if (ui.hits.size > 1 || ui.sort == SavedSort.NEAREST || ui.locating) item(key = "sort") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                BrandChip(selected = ui.sort == SavedSort.RECENT, label = stringResource(R.string.sav_sort_recent), onClick = vm::selectRecent, compact = true)
-                                BrandChip(
-                                    selected = ui.sort == SavedSort.NEAREST, label = stringResource(R.string.search_nearest), loading = ui.locating, compact = true,
-                                    onClick = { vm.selectNearest(); if (ui.origin == null) location.ask() },
-                                )
-                            }
-                            if (ui.locationFailed) Text(stringResource(R.string.search_location_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    items(ui.hits, key = { it.place.id }) { hit ->
-                        SearchPlaceRow(hit, onClick = { onOpen(hit.place.id) }) {
-                            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { vm.unsavePlace(hit.place.id) }, enabled = !ui.busy) { Text(stringResource(R.string.btn_unsave_place)) }
-                                TextButton(onClick = { pickerFor = hit.place.id }, enabled = !ui.busy) { Text(stringResource(R.string.sav_groups_action)) }
+                        if (ui.hits.size > 1 || ui.sort == SavedSort.NEAREST || ui.locating) item(key = "sort") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BrandChip(selected = ui.sort == SavedSort.RECENT, label = stringResource(R.string.sav_sort_recent), onClick = vm::selectRecent, compact = true)
+                                    BrandChip(
+                                        selected = ui.sort == SavedSort.NEAREST, label = stringResource(R.string.search_nearest), loading = ui.locating, compact = true,
+                                        onClick = { vm.selectNearest(); if (ui.origin == null) location.ask() },
+                                    )
+                                }
+                                if (ui.locationFailed) Text(stringResource(R.string.search_location_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                         }
-                    }
-                    if (ui.hasMoreRefs && !ui.loading) item(key = "places_more") {
-                        OutlinedButton(onClick = vm::loadMore, enabled = !ui.loadingMore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(stringResource(if (ui.loadingMore) R.string.sav_loading_more else R.string.sav_load_more))
+                        items(ui.hits, key = { it.place.id }) { hit ->
+                            SearchPlaceRow(hit, onClick = { onOpen(hit.place.id) }) {
+                                Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = { vm.unsavePlace(hit.place.id) }, enabled = !ui.busy) { Text(stringResource(R.string.btn_unsave_place)) }
+                                    TextButton(onClick = { pickerFor = hit.place.id }, enabled = !ui.busy) { Text(stringResource(R.string.sav_groups_action)) }
+                                }
+                            }
+                        }
+                        if (ui.hasMoreRefs && !ui.loading) item(key = "places_more") {
+                            OutlinedButton(onClick = vm::loadMore, enabled = !ui.loadingMore, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(stringResource(if (ui.loadingMore) R.string.sav_loading_more else R.string.sav_load_more))
+                            }
+                        }
+                        item(key = "places_state") {
+                            StateFooter(
+                                loading = ui.loading, error = ui.error, onRetry = vm::load,
+                                emptyText = if (ui.hits.isEmpty() && !ui.loading && ui.error == null)
+                                    stringResource(if (ui.groupFilter != null) R.string.sav_group_empty else R.string.saved_empty) else null,
+                            )
                         }
                     }
-                    item(key = "places_state") {
-                        StateFooter(
-                            loading = ui.loading, error = ui.error, onRetry = vm::load,
-                            emptyText = if (ui.hits.isEmpty() && !ui.loading && ui.error == null)
-                                stringResource(if (ui.groupFilter != null) R.string.sav_group_empty else R.string.saved_empty) else null,
-                        )
-                    }
-                }
 
-                SavedTab.EVENTS -> {
-                    val now = System.currentTimeMillis()
-                    items(ui.events, key = { it.id }) { e ->
-                        SavedEventRow(e, zone = zoneForCity(ui.cities, e.cityId), over = e.isOver(now), onClick = { onOpenEvent(e.id) }, onRemove = { vm.unsaveEvent(e.id) }, enabled = !ui.busy)
+                    SavedTab.EVENTS -> {
+                        val now = System.currentTimeMillis()
+                        items(ui.events, key = { it.id }) { e ->
+                            SavedEventRow(e, zone = zoneForCity(ui.cities, e.cityId), over = e.isOver(now), onClick = { onOpenEvent(e.id) }, onRemove = { vm.unsaveEvent(e.id) }, enabled = !ui.busy)
+                        }
+                        item(key = "events_state") {
+                            StateFooter(
+                                loading = ui.eventsLoading, error = if (ui.eventsFailed) R.string.err_load else null, onRetry = vm::loadEvents,
+                                emptyText = if (ui.events.isEmpty() && !ui.eventsLoading && !ui.eventsFailed) stringResource(R.string.sav_events_empty) else null,
+                                errorTag = "saved.events",
+                            )
+                        }
                     }
-                    item(key = "events_state") {
-                        StateFooter(
-                            loading = ui.eventsLoading, error = if (ui.eventsFailed) R.string.err_load else null, onRetry = vm::loadEvents,
-                            emptyText = if (ui.events.isEmpty() && !ui.eventsLoading && !ui.eventsFailed) stringResource(R.string.sav_events_empty) else null,
-                            errorTag = "saved.events",
-                        )
-                    }
-                }
 
-                SavedTab.GROUPS -> {
-                    item(key = "new_group") {
-                        OutlinedButton(onClick = { nameDialog = NameDialog.Create(null) }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                            Text(stringResource(R.string.sav_new_group))
-                        }
-                    }
-                    // Two columns as in the design.
-                    items(ui.groupCards.chunked(2), key = { row -> row.first().group.id }) { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { card ->
-                                GroupGridCard(
-                                    card, Modifier.weight(1f),
-                                    onOpen = { vm.openGroup(card.group.id) },
-                                    onRename = { nameDialog = NameDialog.Rename(card.group) },
-                                    onDelete = { deleting = card.group },
-                                )
+                    SavedTab.GROUPS -> {
+                        item(key = "new_group") {
+                            OutlinedButton(onClick = { nameDialog = NameDialog.Create(null) }, enabled = !ui.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                                Text(stringResource(R.string.sav_new_group))
                             }
-                            if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
-                    }
-                    item(key = "groups_state") {
-                        StateFooter(
-                            loading = ui.loading, error = ui.error, onRetry = vm::load,
-                            emptyText = if (ui.groupCards.isEmpty() && !ui.loading && ui.error == null) stringResource(R.string.sav_groups_empty) else null,
-                        )
+                        // Two columns as in the design.
+                        items(ui.groupCards.chunked(2), key = { row -> row.first().group.id }) { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { card ->
+                                    GroupGridCard(
+                                        card, Modifier.weight(1f),
+                                        onOpen = { vm.openGroup(card.group.id) },
+                                        onRename = { nameDialog = NameDialog.Rename(card.group) },
+                                        onDelete = { deleting = card.group },
+                                    )
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        item(key = "groups_state") {
+                            StateFooter(
+                                loading = ui.loading, error = ui.error, onRetry = vm::load,
+                                emptyText = if (ui.groupCards.isEmpty() && !ui.loading && ui.error == null) stringResource(R.string.sav_groups_empty) else null,
+                            )
+                        }
                     }
                 }
             }

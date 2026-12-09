@@ -48,46 +48,48 @@ fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Un
     val ui by vm.ui.collectAsStateWithLifecycle()
     val blocked by BlockList.ids.collectAsStateWithLifecycle()
 
-    LazyColumn(
-        Modifier.fillMaxSize().systemBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item { TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) } }
-        item {
-            Text(stringResource(R.string.ratings_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-            ui.place?.let { Text(it.name, style = MaterialTheme.typography.titleMedium) }
-        }
-        ui.place?.let { place -> item { Histogram(place, selected = ui.star, onSelect = vm::selectStar) } }
-        item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = ui.star == null, onClick = { vm.selectStar(null) }, label = { Text(stringResource(R.string.chip_all)) })
-                (5 downTo 1).forEach { s ->
-                    FilterChip(selected = ui.star == s, onClick = { vm.selectStar(s) }, label = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("$s"); androidx.compose.material3.Icon(Icons.Filled.Star, contentDescription = null, tint = starTint(), modifier = Modifier.size(14.dp)) } })
-                }
-            }
-        }
-        if (ui.star == null) {
+    RefreshBox(loading = ui.loading, onRefresh = vm::retry, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().systemBarsPadding(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item { TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) } }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !ui.topFirst, onClick = { vm.setTopFirst(false) }, label = { Text(stringResource(R.string.sort_newest)) })
-                    FilterChip(selected = ui.topFirst, onClick = { vm.setTopFirst(true) }, label = { Text(stringResource(R.string.sort_top)) })
+                Text(stringResource(R.string.ratings_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                ui.place?.let { Text(it.name, style = MaterialTheme.typography.titleMedium) }
+            }
+            ui.place?.let { place -> item { Histogram(place, selected = ui.star, onSelect = vm::selectStar) } }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = ui.star == null, onClick = { vm.selectStar(null) }, label = { Text(stringResource(R.string.chip_all)) })
+                    (5 downTo 1).forEach { s ->
+                        FilterChip(selected = ui.star == s, onClick = { vm.selectStar(s) }, label = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Text("$s"); androidx.compose.material3.Icon(Icons.Filled.Star, contentDescription = null, tint = starTint(), modifier = Modifier.size(14.dp)) } })
+                    }
                 }
             }
-        }
-        items(ui.items.filter { it.userId !in blocked }, key = { it.id }) { e ->
-            ExperienceCard(e, session, onComments = { onOpenComments(e.id) })
-        }
-        item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when {
-                    ui.loading -> CircularProgressIndicator()
-                    ui.error != null -> {
-                        LoadErrorText("ratings.load", ui.error!!)
-                        Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
+            if (ui.star == null) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !ui.topFirst, onClick = { vm.setTopFirst(false) }, label = { Text(stringResource(R.string.sort_newest)) })
+                        FilterChip(selected = ui.topFirst, onClick = { vm.setTopFirst(true) }, label = { Text(stringResource(R.string.sort_top)) })
                     }
-                    ui.items.isEmpty() -> Text(stringResource(R.string.ratings_empty))
-                    !ui.endReached -> OutlinedButton(onClick = vm::loadMore) { Text(stringResource(R.string.load_more)) }
+                }
+            }
+            items(ui.items.filter { it.userId !in blocked }, key = { it.id }) { e ->
+                ExperienceCard(e, session, onComments = { onOpenComments(e.id) })
+            }
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        ui.loading -> CircularProgressIndicator()
+                        ui.error != null -> {
+                            LoadErrorText("ratings.load", ui.error!!)
+                            Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
+                        }
+                        ui.items.isEmpty() -> Text(stringResource(R.string.ratings_empty))
+                        !ui.endReached -> OutlinedButton(onClick = vm::loadMore) { Text(stringResource(R.string.load_more)) }
+                    }
                 }
             }
         }

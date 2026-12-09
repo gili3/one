@@ -452,4 +452,7 @@
     <string name="author_not_found">لا يوجد هذا الحساب</string>
     <string name="author_blocked_note">حظرت هذا المستخدم، فلا تظهر تجاربه. يمكنك إلغاء الحظر من الإعدادات.</string>
     <string name="author_empty">لا توجد تجارب منشورة بعد</string>
+    <string name="place_hours_show">عرض الأسبوع كاملًا</string>
+    <string name="place_hours_hide">إخفاء</string>
+    <string name="place_contact_title">العنوان والتواصل</string>
 </resources>

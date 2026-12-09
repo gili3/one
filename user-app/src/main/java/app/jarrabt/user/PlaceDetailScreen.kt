@@ -13,6 +13,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,48 +132,50 @@ fun PlaceDetailScreen(
     val place = ui.place
     // LazyColumn (U-10): only the experience cards near the screen are composed, so a place with many posts and videos
     // no longer builds everything at once. The other tabs are short and stay as one item.
-    LazyColumn(modifier.fillMaxSize()) {
-        when {
-            ui.loading -> item(key = "loading") {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) { Text(stringResource(R.string.btn_back)) }
-                    CircularProgressIndicator()
-                }
-            }
-            place == null -> item(key = "missing") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
-                    LoadErrorText("place.load", ui.error ?: R.string.place_not_found)
-                    Button(onClick = vm::load, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
-                }
-            }
-            else -> {
-                item(key = "header") { PlaceHeader(place, ui, onBack = onBack, onToggleSaved = vm::toggleSaved) }
-                ui.error?.let { err ->
-                    item(key = "error") { Text(stringResource(err), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
-                }
-                item(key = "tabs") {
-                    TabRow(selectedTabIndex = tab.ordinal) {
-                        PlaceTab.entries.forEach { t ->
-                            Tab(
-                                selected = tab == t, onClick = { tab = t }, modifier = Modifier.heightIn(min = 48.dp),
-                                text = { Text(stringResource(t.label), maxLines = 1, fontWeight = FontWeight.Bold) },
-                            )
-                        }
+    RefreshBox(loading = ui.loading || ui.expLoading || ui.eventsLoading, onRefresh = { vm.load(); vm.reloadExperiences(); if (ui.eventsLoaded) vm.retryEvents() }, modifier = modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            when {
+                ui.loading -> item(key = "loading") {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) { Text(stringResource(R.string.btn_back)) }
+                        CircularProgressIndicator()
                     }
                 }
-                when (tab) {
-                    PlaceTab.POSTS -> postsItems(
-                        ui = ui, session = session, blocked = blocked, onComments = onOpenComments, onAdd = { tab = PlaceTab.RATINGS },
-                        onMore = vm::loadMoreExperiences, onRetry = vm::reloadExperiences, sort = sort, onSort = { sort = it },
-                    )
-                    else -> item(key = "tab-${tab.name}") {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            when (tab) {
-                                PlaceTab.OVERVIEW -> OverviewTab(place, context)
-                                PlaceTab.ACTIVITY -> ActivityTab(ui, onOpenEvent, vm::retryEvents)
-                                PlaceTab.RATINGS -> RatingsTab(place, ui, session, onWriteExperience, onOpenRatings, vm::onExperienceSent)
-                                PlaceTab.POSTS -> Unit
+                place == null -> item(key = "missing") {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
+                        LoadErrorText("place.load", ui.error ?: R.string.place_not_found)
+                        Button(onClick = vm::load, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+                else -> {
+                    item(key = "header") { PlaceHeader(place, ui, onBack = onBack, onToggleSaved = vm::toggleSaved) }
+                    ui.error?.let { err ->
+                        item(key = "error") { Text(stringResource(err), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
+                    }
+                    item(key = "tabs") {
+                        TabRow(selectedTabIndex = tab.ordinal) {
+                            PlaceTab.entries.forEach { t ->
+                                Tab(
+                                    selected = tab == t, onClick = { tab = t }, modifier = Modifier.heightIn(min = 48.dp),
+                                    text = { Text(stringResource(t.label), maxLines = 1, fontWeight = FontWeight.Bold) },
+                                )
+                            }
+                        }
+                    }
+                    when (tab) {
+                        PlaceTab.POSTS -> postsItems(
+                            ui = ui, session = session, blocked = blocked, onComments = onOpenComments, onAdd = { tab = PlaceTab.RATINGS },
+                            onMore = vm::loadMoreExperiences, onRetry = vm::reloadExperiences, sort = sort, onSort = { sort = it },
+                        )
+                        else -> item(key = "tab-${tab.name}") {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                when (tab) {
+                                    PlaceTab.OVERVIEW -> OverviewTab(place, context)
+                                    PlaceTab.ACTIVITY -> ActivityTab(ui, onOpenEvent, vm::retryEvents)
+                                    PlaceTab.RATINGS -> RatingsTab(place, ui, session, onWriteExperience, onOpenRatings, vm::onExperienceSent)
+                                    PlaceTab.POSTS -> Unit
+                                }
                             }
                         }
                     }
@@ -298,60 +305,96 @@ private fun WeeklyHoursTable(rows: List<DayRow>) {
     }
 }
 
+/** A titled card: keeps the overview as a few calm groups instead of one long stack of loose controls. */
+@Composable
+private fun OverviewCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            content()
+        }
+    }
+}
+
+/** One tappable line of the contact card: icon, label, and a small hint on the end side. */
+@Composable
+private fun ContactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, hint: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(text, Modifier.weight(1f), maxLines = 2)
+        if (hint != null) Text(hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Opening hours: today's line only until the person asks for the whole week, so the table no longer fills the page. */
+@Composable
+private fun HoursCard(place: Place, weekly: List<DayRow>) {
+    var expanded by rememberSaveable(place.id) { mutableStateOf(false) }
+    OverviewCard(stringResource(R.string.place_hours_title)) {
+        if (weekly.isEmpty()) {
+            Text(place.workingHours)
+            return@OverviewCard
+        }
+        val today = weekly.firstOrNull { it.isToday } ?: weekly.first()
+        if (expanded) {
+            WeeklyHoursTable(weekly)
+        } else {
+            WeeklyHoursTable(listOf(today))
+        }
+        if (weekly.size > 1) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(if (expanded) R.string.place_hours_hide else R.string.place_hours_show))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OverviewTab(place: Place, context: android.content.Context) {
-    if (place.description.isNotBlank()) Text(place.description)
-    if (place.address.isNotBlank()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(place.address)
-        }
-    }
+    if (place.description.isNotBlank()) Text(place.description, style = MaterialTheme.typography.bodyLarge)
+
     val weekly = remember(place.schedule) { weeklyRows(place, java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)) }
-    if (weekly.isNotEmpty()) {
-        Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        WeeklyHoursTable(weekly)
-    } else if (place.workingHours.isNotBlank()) {
-        Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(place.workingHours)
-    }
-    val amenityLabels = place.amenities.mapNotNull { placeAmenityLabelRes(it) }
-    if (amenityLabels.isNotEmpty()) {
-        Text(stringResource(R.string.place_amenities_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            amenityLabels.forEach { InfoPill(stringResource(it)) }
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { openDirections(context, place) }, modifier = Modifier.heightIn(min = 48.dp)) {
-            IconLabel(Icons.Filled.Directions, stringResource(R.string.btn_open_maps))
-        }
-        if (place.phone.isNotBlank()) {
-            OutlinedButton(
-                modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
+    if (weekly.isNotEmpty() || place.workingHours.isNotBlank()) HoursCard(place, weekly)
+
+    val hasLinks = place.website.isNotBlank() || place.instagram.isNotBlank() || place.facebook.isNotBlank()
+    if (place.address.isNotBlank() || place.phone.isNotBlank() || hasLinks) {
+        OverviewCard(stringResource(R.string.place_contact_title)) {
+            if (place.address.isNotBlank()) {
+                ContactRow(Icons.Outlined.LocationOn, place.address, stringResource(R.string.btn_open_maps)) { openDirections(context, place) }
+            }
+            if (place.phone.isNotBlank()) {
+                ContactRow(Icons.Outlined.Call, place.phone, stringResource(R.string.btn_call)) {
                     try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${place.phone}"))) }
                     catch (e: ActivityNotFoundException) { /* no dialer */ }
-                },
-            ) { IconLabel(Icons.Outlined.Call, stringResource(R.string.btn_call)) }
-        }
-    }
-    if (place.website.isNotBlank() || place.instagram.isNotBlank() || place.facebook.isNotBlank()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (place.website.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, place.website) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.place_link_website))
+                }
             }
-            if (place.instagram.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, instagramUrl(place.instagram)) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.place_link_instagram))
+            if (place.website.isNotBlank()) {
+                ContactRow(Icons.Outlined.Language, stringResource(R.string.place_link_website), null) { openWebLink(context, place.website) }
             }
-            if (place.facebook.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, facebookUrl(place.facebook)) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.place_link_facebook))
+            if (place.instagram.isNotBlank()) {
+                ContactRow(Icons.Outlined.Language, stringResource(R.string.place_link_instagram), null) { openWebLink(context, instagramUrl(place.instagram)) }
+            }
+            if (place.facebook.isNotBlank()) {
+                ContactRow(Icons.Outlined.Language, stringResource(R.string.place_link_facebook), null) { openWebLink(context, facebookUrl(place.facebook)) }
             }
         }
     }
+
+    val amenityLabels = place.amenities.mapNotNull { placeAmenityLabelRes(it) }
+    if (amenityLabels.isNotEmpty()) {
+        OverviewCard(stringResource(R.string.place_amenities_title)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                amenityLabels.forEach { InfoPill(stringResource(it)) }
+            }
+        }
+    }
+
     if (place.photos.isNotEmpty()) {
-        Text(stringResource(R.string.photos_official), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        PhotoStrip(place.photos, place.name)
+        OverviewCard(stringResource(R.string.photos_official)) { PhotoStrip(place.photos, place.name) }
     }
 }
 

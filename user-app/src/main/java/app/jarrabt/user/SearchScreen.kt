@@ -176,66 +176,68 @@ fun SearchScreen(
         val waiting = if (placesScope) ui.loading else ui.eventsLoading
         val mixed = placesScope && ui.events.isNotEmpty()
 
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            when {
-                ui.metaLoaded && ui.cities.isEmpty() ->
-                    item(key = "no_city") { CenteredMessage(stringResource(R.string.no_city)) }
+        RefreshBox(loading = waiting, onRefresh = { if (placesScope) vm.retry() else vm.retryEvents() }, modifier = Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    ui.metaLoaded && ui.cities.isEmpty() ->
+                        item(key = "no_city") { CenteredMessage(stringResource(R.string.no_city)) }
 
-                placesScope && ui.error != null ->
-                    item(key = "error") {
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LoadErrorText("search.city", textAlign = TextAlign.Center)
-                            Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
-                        }
-                    }
-
-                else -> {
-                    if (placesScope && ui.query.isBlank() && history.isNotEmpty()) item(key = "recent_searches") {
-                        RecentSearches(history, onPick = vm::setQuery, onRemove = { commitHistory(removeFromSearchHistory(history, it)) }, onClear = { commitHistory(emptyList()) })
-                    }
-                    if (ui.locationFailed) item(key = "location_failed") {
-                        Text(stringResource(R.string.search_location_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (placesScope && ui.openNow) item(key = "open_note") {
-                        Text(stringResource(R.string.search_open_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    if (waiting && ui.resultCount == 0) {
-                        item(key = "loading") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-                    } else {
-                        if (ui.resultCount > 0) item(key = "count") {
-                            Text(
-                                resources.getQuantityString(R.plurals.search_results, ui.resultCount, ui.resultCount),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (mixed && ui.hits.isNotEmpty()) item(key = "places_header") {
-                            Text(stringResource(R.string.search_places_header), style = MaterialTheme.typography.titleSmall)
-                        }
-                        items(ui.hits, key = { "p_" + it.place.id }) { hit -> SearchPlaceRow(hit, onClick = { openPlaceRecorded(hit.place.id) }) }
-
-                        if (mixed) item(key = "events_header") {
-                            Text(stringResource(R.string.search_events_header), style = MaterialTheme.typography.titleSmall)
-                        }
-                        items(ui.events, key = { "e_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { openEventRecorded(event.id) }) }
-
-                        if (ui.showsEventsSection && ui.eventsFailed) item(key = "events_failed") {
+                    placesScope && ui.error != null ->
+                        item(key = "error") {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LoadErrorText("search.events", textAlign = TextAlign.Center)
-                                OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
+                                LoadErrorText("search.city", textAlign = TextAlign.Center)
+                                Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                             }
                         }
 
-                        if (ui.resultCount == 0 && !(ui.showsEventsSection && ui.eventsFailed)) item(key = "empty") {
-                            Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (placesScope) {
-                                    Text(stringResource(R.string.search_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                                    Text(stringResource(R.string.search_none_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                                    if (onSuggest != null) Button(onClick = onSuggest) { Text(stringResource(R.string.search_suggest)) }
-                                } else {
-                                    Text(stringResource(R.string.search_events_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    else -> {
+                        if (placesScope && ui.query.isBlank() && history.isNotEmpty()) item(key = "recent_searches") {
+                            RecentSearches(history, onPick = vm::setQuery, onRemove = { commitHistory(removeFromSearchHistory(history, it)) }, onClear = { commitHistory(emptyList()) })
+                        }
+                        if (ui.locationFailed) item(key = "location_failed") {
+                            Text(stringResource(R.string.search_location_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (placesScope && ui.openNow) item(key = "open_note") {
+                            Text(stringResource(R.string.search_open_note), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        if (waiting && ui.resultCount == 0) {
+                            item(key = "loading") { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+                        } else {
+                            if (ui.resultCount > 0) item(key = "count") {
+                                Text(
+                                    resources.getQuantityString(R.plurals.search_results, ui.resultCount, ui.resultCount),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (mixed && ui.hits.isNotEmpty()) item(key = "places_header") {
+                                Text(stringResource(R.string.search_places_header), style = MaterialTheme.typography.titleSmall)
+                            }
+                            items(ui.hits, key = { "p_" + it.place.id }) { hit -> SearchPlaceRow(hit, onClick = { openPlaceRecorded(hit.place.id) }) }
+
+                            if (mixed) item(key = "events_header") {
+                                Text(stringResource(R.string.search_events_header), style = MaterialTheme.typography.titleSmall)
+                            }
+                            items(ui.events, key = { "e_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { openEventRecorded(event.id) }) }
+
+                            if (ui.showsEventsSection && ui.eventsFailed) item(key = "events_failed") {
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LoadErrorText("search.events", textAlign = TextAlign.Center)
+                                    OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
                                 }
-                                if (ui.hasActiveFilters) OutlinedButton(onClick = vm::clearFilters) { Text(stringResource(R.string.search_reset)) }
+                            }
+
+                            if (ui.resultCount == 0 && !(ui.showsEventsSection && ui.eventsFailed)) item(key = "empty") {
+                                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (placesScope) {
+                                        Text(stringResource(R.string.search_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                                        Text(stringResource(R.string.search_none_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                        if (onSuggest != null) Button(onClick = onSuggest) { Text(stringResource(R.string.search_suggest)) }
+                                    } else {
+                                        Text(stringResource(R.string.search_events_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                                    }
+                                    if (ui.hasActiveFilters) OutlinedButton(onClick = vm::clearFilters) { Text(stringResource(R.string.search_reset)) }
+                                }
                             }
                         }
                     }
