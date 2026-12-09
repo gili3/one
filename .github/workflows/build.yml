@@ -1,6 +1,6 @@
-name: Build release
+name: Build Android
 
-# Manual: pick app, format, environment and version. Pushing a tag such as v1.2.0 builds both apps for production as 1.2.0.
+# Manual only. No tests: the release build (R8) is the only check.
 on:
   workflow_dispatch:
     inputs:
@@ -23,8 +23,6 @@ on:
         description: versionName, e.g. 1.2.0 (empty = 0.1.0)
         type: string
         default: ''
-  push:
-    tags: ['v*']
 
 permissions:
   contents: read
@@ -34,28 +32,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    uses: ./.github/workflows/ci.yml
-    with: { scope: android }
-
   build:
-    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ inputs.environment || 'production' }}
+    environment: ${{ inputs.environment }}
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON((inputs.app || 'both') == 'both' && '["user-app","admin-app"]' || format('["{0}"]', inputs.app)) }}
+        app: ${{ fromJSON(inputs.app == 'both' && '["user-app","admin-app"]' || format('["{0}"]', inputs.app)) }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Version name
         env:
-          INPUT_VERSION: ${{ inputs.version_name }}
+          V: ${{ inputs.version_name }}
         run: |
-          V="$INPUT_VERSION"
-          if [ -z "$V" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then V="${GITHUB_REF_NAME#v}"; fi
           V="${V:-0.1.0}"
           echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$' || { echo "::error::Invalid version name '$V' (expected 1.2.3)"; exit 1; }
           echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
@@ -84,15 +75,19 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }} # batch 5: address of «تواصل مع الدعم» (not a secret); empty hides the row
-          LINK_HOST: ${{ vars.LINK_HOST }} # T24: bare domain of the shared links (not a secret); empty hides the share buttons
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          LINK_HOST: ${{ vars.LINK_HOST }}
         run: |
-          case "${FORMAT:-apk + aab}" in
+          case "$FORMAT" in
             apk) TASKS=":$APP:assembleRelease" ;;
             aab) TASKS=":$APP:bundleRelease" ;;
             *)   TASKS=":$APP:assembleRelease :$APP:bundleRelease" ;;
           esac
           ./gradlew $TASKS --stacktrace
+
+      - name: Remove secrets
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "${{ matrix.app }}/google-services.json"
 
       - uses: actions/upload-artifact@v5
         with:

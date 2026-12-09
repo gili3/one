@@ -1181,7 +1181,11 @@ test('ratings: the owner can read a rating that does not exist yet (lookup by id
 
 test('ratings: only 1..5 whole stars, only the five fields', async () => {
   for (const bad of [0, 6, -1, 3.5, '4', null]) await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: bad })));
-  for (const ok of [1, 2, 3, 4, 5]) await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: ok })));
+  for (const ok of [1, 2, 3, 4, 5]) {
+    // A second full write to the same id is an UPDATE (createdAt would change), so start from a missing document each time.
+    await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'ratings/p1_u1')); });
+    await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: ok })));
+  }
   await assertFails(put(as('u2'), 'ratings/p1_u2', rt('u2', { text: 'نص' }))); // a rating carries no text
   await assertFails(put(as('u2'), 'ratings/p1_u2', rt('u2', { photos: [] })));
   await assertFails(put(as('u2'), 'ratings/p1_u2', { userId: 'u2', placeId: 'p1', rating: 4, createdAt: serverTimestamp() })); // updatedAt missing
