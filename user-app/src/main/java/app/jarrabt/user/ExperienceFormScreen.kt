@@ -164,6 +164,7 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             enabled = ui.photoCount < MAX_EXPERIENCE_PHOTOS && !ui.saving,
         ) { Text(stringResource(R.string.exp_add_photos)) }
+        if (ui.needsPhoto) Text(stringResource(R.string.exp_photo_required), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
         // Video is paused (VIDEO_ENABLED): stored videos are kept untouched on save, just not shown.
         if (VIDEO_ENABLED) {

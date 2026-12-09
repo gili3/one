@@ -3,6 +3,12 @@ package app.jarrabt.data
 import com.google.firebase.firestore.DocumentSnapshot
 
 const val MAX_EXPERIENCE_PHOTOS = 6
+
+/** S5: an experience needs at least one photo (mirrored by `validExpBody` in firestore.rules). */
+const val MIN_EXPERIENCE_PHOTOS = 1
+
+/** [photoCount] = photos kept from the stored experience + newly picked ones. */
+fun hasRequiredPhotos(photoCount: Int): Boolean = photoCount >= MIN_EXPERIENCE_PHOTOS
 const val MAX_EXPERIENCE_TEXT = 2000
 const val MAX_EXPERIENCE_VIDEOS = 1
 

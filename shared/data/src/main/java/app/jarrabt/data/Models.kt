@@ -31,7 +31,7 @@ data class Place(
     val featured: Boolean,
     val ratingAvg: Double,
     val ratingCount: Long,
-    /** Star (1..5) → number of approved experiences, maintained by the `onExperienceWritten` trigger. */
+    /** Star (1..5) → number of ratings (`ratings` collection), maintained by the `onRatingWritten` trigger. */
     val ratingDist: Map<Int, Long> = emptyMap(),
     /** Staff hashtags without "#" (≤ [MAX_PLACE_TAGS]). */
     val tags: List<String> = emptyList(),

@@ -2,13 +2,17 @@ import { AggregateField } from 'firebase-admin/firestore';
 import { onDocumentWritten, onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import { db, writeAudit, REGION } from './common';
 import { resolveAuditActor } from './audit';
-import { auditActionOf, commentExperiencesToRecount, commentModerationEntry, countUnchanged, experiencePlacesToRecompute, helpfulExperiencesToRecount, likeExperiencesToRecount, shouldAudit, stripAggregates } from './triggersLogic';
+import { auditActionOf, commentExperiencesToRecount, commentModerationEntry, countUnchanged, helpfulExperiencesToRecount, likeExperiencesToRecount, ratingPlacesToRecompute, shouldAudit, stripAggregates } from './triggersLogic';
 
-/** Recompute place aggregates from approved experiences (idempotent, safe for at-least-once delivery). */
+/**
+ * Recompute place aggregates from the `ratings` collection (idempotent, safe for at-least-once delivery).
+ * Ratings are separate from experiences (RATINGS_SPLIT_PLAN): an experience's review status no longer matters here.
+ * Equality filters on placeId / rating only: served by the automatic single-field indexes, no composite index needed.
+ */
 async function recomputePlace(placeId: string): Promise<void> {
   const placeRef = db.collection('places').doc(placeId);
   if (!(await placeRef.get()).exists) return;
-  const base = db.collection('experiences').where('placeId', '==', placeId).where('status', '==', 'approved');
+  const base = db.collection('ratings').where('placeId', '==', placeId);
   const main = await base.aggregate({ n: AggregateField.count(), avg: AggregateField.average('rating') }).get();
   const dist: Record<string, number> = {};
   await Promise.all([1, 2, 3, 4, 5].map(async (star) => {
@@ -23,8 +27,9 @@ async function recomputePlace(placeId: string): Promise<void> {
   });
 }
 
-export const onExperienceWritten = onDocumentWritten({ document: 'experiences/{id}', region: REGION }, async (event) => {
-  const ids = experiencePlacesToRecompute(event.data?.before.data(), event.data?.after.data());
+/** A rating was created, changed (stars) or deleted: recount the place(s) it touches. */
+export const onRatingWritten = onDocumentWritten({ document: 'ratings/{id}', region: REGION }, async (event) => {
+  const ids = ratingPlacesToRecompute(event.data?.before.data(), event.data?.after.data());
   await Promise.all(ids.map(recomputePlace));
 });
 

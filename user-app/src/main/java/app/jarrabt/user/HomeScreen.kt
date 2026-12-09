@@ -48,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.Event
 import app.jarrabt.data.Experience
+import app.jarrabt.data.forPhotoFeed
 import app.jarrabt.data.formatEventStart
 import app.jarrabt.data.splitOngoing
 import coil3.compose.AsyncImage
@@ -153,7 +154,7 @@ fun HomeScreen(
             }
 
             // Batch 5: the newest experiences, without blocked authors. Nothing is drawn while empty so a quiet start adds no empty heading.
-            val latest = ui.latest.filter { it.userId !in blocked }.take(HOME_LATEST_SHOWN)
+            val latest = ui.latest.filter { it.userId !in blocked }.forPhotoFeed().take(HOME_LATEST_SHOWN) // S6: only experiences with a photo
             if (latest.isNotEmpty() || ui.latestFailed) item(key = "latest_title") { Text(stringResource(R.string.home_latest), style = MaterialTheme.typography.titleMedium) }
             when {
                 ui.latestFailed && latest.isEmpty() -> item(key = "latest_failed") {
@@ -268,7 +269,7 @@ internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit) {
 /** How many of the newest experiences the home strip shows (after blocked authors are removed). */
 private const val HOME_LATEST_SHOWN = 8
 
-/** Compact card of one experience: first photo (if any), place name, stars, author and the start of the text. Opens the place. */
+/** Compact card of one experience: first photo (the feed only holds experiences with one, S6), place name, stars, author and the start of the text. Opens the place. */
 @Composable
 private fun LatestExperienceCard(e: Experience, onClick: () -> Unit) {
     Card(Modifier.width(260.dp).clickable(onClick = onClick)) {

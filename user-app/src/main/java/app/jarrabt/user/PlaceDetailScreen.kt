@@ -51,6 +51,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -165,7 +166,7 @@ fun PlaceDetailScreen(
                     }
                     when (tab) {
                         PlaceTab.POSTS -> postsItems(
-                            ui = ui, session = session, blocked = blocked, onComments = onOpenComments, onAdd = { tab = PlaceTab.RATINGS },
+                            ui = ui, session = session, blocked = blocked, onComments = onOpenComments, onAdd = onWriteExperience,
                             onMore = vm::loadMoreExperiences, onRetry = vm::reloadExperiences, sort = sort, onSort = { sort = it },
                         )
                         else -> item(key = "tab-${tab.name}") {
@@ -173,7 +174,7 @@ fun PlaceDetailScreen(
                                 when (tab) {
                                     PlaceTab.OVERVIEW -> OverviewTab(place, context)
                                     PlaceTab.ACTIVITY -> ActivityTab(ui, onOpenEvent, vm::retryEvents)
-                                    PlaceTab.RATINGS -> RatingsTab(place, ui, session, onWriteExperience, onOpenRatings, vm::onExperienceSent)
+                                    PlaceTab.RATINGS -> RatingsTab(place, ui, session, onWriteExperience, onOpenRatings, vm::rate, vm::clearRating)
                                     PlaceTab.POSTS -> Unit
                                 }
                             }
@@ -483,20 +484,39 @@ private fun LazyListScope.postsItems(
 // ------------------------------------------------------------------ التقييمات
 
 /**
- * Inline composer (design: "ما تقييمك لهذا المكان؟") when the user has no experience yet; otherwise the status of their own
- * (with edit). Below: the average and star distribution from `places` (computed server-side from approved experiences only).
+ * S4: the quick rating (stars only, saved the moment they are tapped) and, apart from it, the user's experience: its status with
+ * edit, or a button that opens the experience form (text + photos). Below: the average and star distribution from `places`,
+ * computed server-side from the `ratings` collection.
  */
 @Composable
 private fun RatingsTab(
-    place: Place, ui: PlaceDetailUi, session: AuthState.SignedIn, onEdit: () -> Unit, onOpenRatings: () -> Unit, onSent: () -> Unit,
+    place: Place, ui: PlaceDetailUi, session: AuthState.SignedIn, onWriteExperience: () -> Unit, onOpenRatings: () -> Unit,
+    onRate: (Int) -> Unit, onClearRating: () -> Unit,
 ) {
     val mine = ui.mine
-    when {
-        session.isGuest -> Text(stringResource(R.string.exp_guest_cant_write), style = MaterialTheme.typography.bodySmall)
-        mine != null -> Card(Modifier.fillMaxWidth()) {
+    if (session.isGuest) {
+        Text(stringResource(R.string.exp_guest_cant_write), style = MaterialTheme.typography.bodySmall)
+    } else {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.rate_question), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Stars(ui.myStars ?: 0, size = 36, onChange = if (ui.ratingSaving) null else onRate, tint = MaterialTheme.colorScheme.primary)
+                when {
+                    ui.ratingError != null -> Text(stringResource(ui.ratingError), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    ui.ratingSaving -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    ui.myStars == null -> Text(stringResource(R.string.rate_quick_hint), style = MaterialTheme.typography.bodySmall)
+                    else -> Text(stringResource(R.string.rate_saved), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (ui.myStars != null) {
+                    TextButton(onClick = onClearRating, enabled = !ui.ratingSaving, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.rate_remove))
+                    }
+                }
+            }
+        }
+        if (mine != null) Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.rate_my_title), style = MaterialTheme.typography.titleSmall)
-                Stars(mine.rating, size = 20)
                 Text(
                     stringResource(
                         when (mine.status) {
@@ -510,11 +530,11 @@ private fun RatingsTab(
                 app.jarrabt.data.visibleRejectReason(mine.status, mine.rejectReason)?.let {
                     Text(stringResource(R.string.exp_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.exp_edit)) }
+                OutlinedButton(onClick = onWriteExperience, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.exp_edit)) }
             }
+        } else OutlinedButton(onClick = onWriteExperience, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.exp_write))
         }
-        ui.justSent -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else -> RatingComposer(place.id, session, onSent)
     }
 
     Text(stringResource(R.string.rate_all_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -522,93 +542,6 @@ private fun RatingsTab(
     Text(stringResource(R.string.reviews_approved_note), style = MaterialTheme.typography.bodySmall)
     if (place.ratingCount > 0) {
         OutlinedButton(onClick = onOpenRatings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.btn_see_ratings)) }
-    }
-}
-
-@Composable
-private fun RatingComposer(placeId: String, session: AuthState.SignedIn, onSent: () -> Unit) {
-    val context = LocalContext.current
-    val vm: ExperienceFormViewModel = viewModel(key = "compose-$placeId") { ExperienceFormViewModel(placeId, session.uid, drafts = ExperienceDrafts(context.applicationContext)) }
-    val ui by vm.ui.collectAsStateWithLifecycle()
-    var mediaDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) { vm.refreshIfStale(); vm.watchUploads(context) }
-    LaunchedEffect(ui.done) { if (ui.done) { vm.consumeDone(); onSent() } }
-
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_EXPERIENCE_PHOTOS)) { vm.addPhotos(it) }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { vm.addVideo(context, it) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.rate_question), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        DraftNotice(ui.draftRestored, onDiscard = vm::discardDraft)
-        Stars(ui.rating, size = 36, onChange = vm::setRating, tint = MaterialTheme.colorScheme.primary)
-        TagChips(selected = ui.tags, onToggle = vm::toggleTag)
-        OutlinedTextField(
-            value = ui.text, onValueChange = vm::setText, modifier = Modifier.fillMaxWidth(), minLines = 3,
-            shape = RoundedCornerShape(18.dp), placeholder = { Text(stringResource(R.string.rate_text_hint)) },
-            supportingText = { Text("${ui.text.length}/$MAX_EXPERIENCE_TEXT") },
-        )
-
-        if (ui.newPhotos.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ui.newPhotos) { uri -> PhotoThumb(uri) { vm.removeNew(uri) } }
-            }
-        }
-        ui.newVideos.forEach { uri ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.exp_video_ready), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { vm.removeNewVideo(uri) }, enabled = !ui.saving, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.exp_video_remove))
-                }
-            }
-        }
-        OutlinedButton(
-            // Video paused (VIDEO_ENABLED): the button goes straight to the photo picker instead of the photo-or-video dialog.
-            onClick = { if (VIDEO_ENABLED) mediaDialog = true else photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            enabled = !ui.saving && (ui.photoCount < MAX_EXPERIENCE_PHOTOS || (VIDEO_ENABLED && ui.videoCount < MAX_EXPERIENCE_VIDEOS)),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(stringResource(if (VIDEO_ENABLED) R.string.rate_add_media else R.string.exp_add_photos)) }
-        if (VIDEO_ENABLED && (ui.photoCount > 0 || ui.videoCount > 0)) {
-            Text(stringResource(R.string.rate_media_count, ui.photoCount, ui.videoCount), style = MaterialTheme.typography.bodySmall)
-        } else if (!VIDEO_ENABLED && ui.photoCount > 0) {
-            Text(stringResource(R.string.exp_photos, ui.photoCount, MAX_EXPERIENCE_PHOTOS), style = MaterialTheme.typography.bodySmall)
-        }
-
-        ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        if (ui.uploading) {
-            val pct = ui.uploadPercent
-            if (pct != null) androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
-            Text(
-                if (pct != null) stringResource(R.string.exp_upload_percent, pct) else stringResource(R.string.exp_upload_running),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        else if (ui.uploadFailed) Text(stringResource(R.string.exp_upload_failed), color = MaterialTheme.colorScheme.error)
-        if (ui.rating == 0) Text(stringResource(R.string.rate_pick_stars), style = MaterialTheme.typography.bodySmall)
-        Button(onClick = { vm.submit(context) }, enabled = ui.canSubmit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            if (ui.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.exp_submit))
-        }
-        Text(stringResource(R.string.exp_review_notice), style = MaterialTheme.typography.bodySmall)
-    }
-
-    if (mediaDialog) {
-        AlertDialog(
-            onDismissRequest = { mediaDialog = false },
-            title = { Text(stringResource(R.string.rate_media_dialog_title)) },
-            text = { Text(stringResource(R.string.exp_video_note)) },
-            confirmButton = {
-                TextButton(
-                    enabled = ui.photoCount < MAX_EXPERIENCE_PHOTOS,
-                    onClick = { mediaDialog = false; photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                ) { Text(stringResource(R.string.exp_add_photos)) }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = ui.videoCount < MAX_EXPERIENCE_VIDEOS,
-                    onClick = { mediaDialog = false; videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                ) { Text(stringResource(R.string.exp_add_video)) }
-            },
-        )
     }
 }
 

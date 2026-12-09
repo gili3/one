@@ -1,25 +1,28 @@
 // Needs `npm run build` in firebase/functions first (CI does it before the tests).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const L = require('../functions/lib/triggersLogic.js');
 
-test('T15 an experience write recomputes the places only when status, rating or place changed', () => {
-  const e = (over = {}) => ({ placeId: 'p1', status: 'approved', rating: 4, text: 'a', ...over });
-  assert.deepEqual(L.experiencePlacesToRecompute(e(), e({ text: 'b' })), [], 'a text edit changes no aggregate');
-  assert.deepEqual(L.experiencePlacesToRecompute(e(), e({ status: 'hidden' })), ['p1']);
-  assert.deepEqual(L.experiencePlacesToRecompute(e(), e({ rating: 5 })), ['p1']);
-  assert.deepEqual(L.experiencePlacesToRecompute(undefined, e()), ['p1'], 'create');
-  assert.deepEqual(L.experiencePlacesToRecompute(e(), undefined), ['p1'], 'delete');
-  assert.deepEqual(L.experiencePlacesToRecompute(e(), e({ placeId: 'p2' })).sort(), ['p1', 'p2'], 'moved: both places');
-  assert.deepEqual(L.experiencePlacesToRecompute(undefined, undefined), []);
-  assert.deepEqual(L.experiencePlacesToRecompute(e({ placeId: '' }), e({ placeId: '', status: 'hidden' })), [], 'no place id, nothing to recompute');
+test('ratings split: a rating write recomputes its place only when the stars or the place changed', () => {
+  const r = (over = {}) => ({ placeId: 'p1', userId: 'u1', rating: 4, updatedAt: 1, ...over });
+  assert.deepEqual(L.ratingPlacesToRecompute(r(), r({ updatedAt: 2 })), [], 'a touch changes no aggregate');
+  assert.deepEqual(L.ratingPlacesToRecompute(r(), r({ rating: 5 })), ['p1']);
+  assert.deepEqual(L.ratingPlacesToRecompute(undefined, r()), ['p1'], 'create');
+  assert.deepEqual(L.ratingPlacesToRecompute(r(), undefined), ['p1'], 'delete');
+  assert.deepEqual(L.ratingPlacesToRecompute(r(), r({ placeId: 'p2' })).sort(), ['p1', 'p2'], 'moved: both places');
+  assert.deepEqual(L.ratingPlacesToRecompute(undefined, undefined), []);
+  assert.deepEqual(L.ratingPlacesToRecompute(r({ placeId: '' }), r({ placeId: '', rating: 1 })), [], 'no place id, nothing to recompute');
 });
 
-test('T15 T28-5 linking an experience to an event does not touch the place aggregates', () => {
-  const e = { placeId: 'p1', status: 'pending', rating: 4 };
-  assert.deepEqual(L.experiencePlacesToRecompute(e, { ...e, eventId: 'ev1', eventTitle: 'x' }), []);
+test('ratings split: experiences no longer feed the place aggregates', () => {
+  assert.equal(L.experiencePlacesToRecompute, undefined);
+  const src = readFileSync(new URL('../functions/src/triggers.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /collection\('experiences'\)\.where\('placeId'/, 'recomputePlace must not read experiences');
+  assert.match(src, /collection\('ratings'\)\.where\('placeId'/);
+  assert.match(src, /onDocumentWritten\(\{ document: 'ratings\/\{id\}'/);
 });
 
 test('T15 a comment edit or review mark does not recount; a status or experience change does', () => {

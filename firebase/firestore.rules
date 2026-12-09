@@ -53,16 +53,16 @@ service cloud.firestore {
     }
     function experienceAuthor(expId) { return get(/databases/$(database)/documents/experiences/$(expId)).data.userId; }
     function commentAuthor(commentId) { return get(/databases/$(database)/documents/comments/$(commentId)).data.userId; }
-    // T11: rate limit of comments (20 / 10 min), likes (60 / 10 min) and reports (10 / hour) per user. Rules cannot count documents, so each
+    // T11: rate limit of comments (20 / 10 min), likes (60 / 10 min), ratings (30 / 10 min) and reports (10 / hour) per user. Rules cannot count documents, so each
     // create must be committed in the SAME batch as a bump of the user's counter users/{uid}/limits/{kind} = {start, count, at, lastId}:
     //  - the counter itself can only move one step (a fresh window, or count + 1 up to the maximum) and is never deleted;
     //  - the created document's id must equal `lastId`, so one bump covers exactly one document (two creates in a batch share one bump: refused);
     //  - `at` must equal request.time, so an old bump cannot be reused by a later request.
     // Keep the numbers in sync with shared/data RateLimitLogic.kt (checked by firebase/tests/limits.sync.test.mjs).
-    function limitMax(kind) { return kind == 'comments' ? 20 : (kind == 'likes' ? 60 : 10); }
+    function limitMax(kind) { return kind == 'comments' ? 20 : (kind == 'likes' ? 60 : (kind == 'ratings' ? 30 : 10)); }
     function limitWindow(kind) { return duration.value(kind == 'reports' ? 3600 : 600, 's'); }
     function limitShape(kind, d) {
-      return kind in ['comments', 'likes', 'reports']
+      return kind in ['comments', 'likes', 'ratings', 'reports']
         && d.keys().hasOnly(['start', 'count', 'at', 'lastId']) && d.keys().hasAll(['start', 'count', 'at', 'lastId'])
         && d.start is timestamp && d.count is int && d.at == request.time && d.lastId is string && d.lastId.size() <= 128;
     }
@@ -278,10 +278,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---------- experiences (rating lives inside; one per user per place: id = placeId_uid) ----------
+    // ---------- experiences (a display copy of the stars lives inside, equal to ratings/{id}; one per user per place: id = placeId_uid) ----------
     function validExpBody(d, uid, expId) {
       return d.text is string && d.text.size() <= 2000
-        && d.photos is list && d.photos.size() <= 6
+        // S5: an experience carries at least one photo (it is what the feed shows); a legacy experience without one needs a photo to be edited, never to be deleted.
+        && d.photos is list && d.photos.size() >= 1 && d.photos.size() <= 6
         && mediaAt(d.photos, 0, uid, expId) && mediaAt(d.photos, 1, uid, expId) && mediaAt(d.photos, 2, uid, expId)
         && mediaAt(d.photos, 3, uid, expId) && mediaAt(d.photos, 4, uid, expId) && mediaAt(d.photos, 5, uid, expId)
         && (!('videos' in d) || (d.videos is list && d.videos.size() <= 1 && mediaAt(d.videos, 0, uid, expId)))
@@ -290,6 +291,9 @@ service cloud.firestore {
         && (!('tags' in d) || (d.tags is list && d.tags.size() <= 4
             && d.tags.hasOnly(['good_service', 'crowded', 'great_food', 'clean', 'good_value', 'quiet'])))
         && d.rating is int && d.rating >= 1 && d.rating <= 5
+        // S5 (D1/D2): the stars kept in the experience for display must equal the user's rating document AS IT IS AFTER THIS COMMIT, so a review is
+        // always committed in one batch with its rating (the document is missing => getAfter(...).data fails => refused).
+        && getAfter(/databases/$(database)/documents/ratings/$(expId)).data.rating == d.rating
         && d.visitDate is timestamp && d.visitDate <= request.time;
     }
     // T28-5: an attendee experience names an event of the same place that has already started; the title is copied from the event, never typed.
@@ -331,6 +335,35 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt == request.time
         && validExpBody(request.resource.data, request.auth.uid, expId);
+      allow delete: if isOwner(resource.data.userId);
+    }
+
+    // ---------- ratings (S1 of RATINGS_SPLIT_PLAN: the star rating of a place, apart from the experience) ----------
+    // One per user per place, id = placeId_uid. Stars only: no text and no photos, so there is nothing to review and it counts at once.
+    // The place aggregates (ratingAvg / ratingCount / ratingDist) are computed from this collection by the onRatingWritten function.
+    // Every create AND update must be committed with a bump of the user's `ratings` counter (see limitBumped): a rating needs no review,
+    // so the rate limit is what stands against inflating a place with scripted writes. Only the owner (and moderators, to read) touch it.
+    function validRatingStars(d) { return d.rating is int && d.rating >= 1 && d.rating <= 5; }
+    match /ratings/{ratingId} {
+      allow get: if signedIn() && (ratingId.matches('.+_' + request.auth.uid) || hasPerm('experiences.moderate'));
+      // Rules are not filters: the query must carry userId == uid (the profile count, «تقييماتي»).
+      allow list: if signedIn() && (resource.data.userId == request.auth.uid || hasPerm('experiences.moderate'));
+      allow create: if verified() && canWrite()
+        && request.resource.data.keys().hasOnly(['userId', 'placeId', 'rating', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['userId', 'placeId', 'rating', 'createdAt', 'updatedAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.placeId is string
+        && ratingId == request.resource.data.placeId + '_' + request.auth.uid
+        && placeDoc(request.resource.data.placeId).status == 'active'
+        && validRatingStars(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && limitBumped(request.auth.uid, 'ratings', ratingId);
+      allow update: if verified() && canWrite() && resource.data.userId == request.auth.uid
+        && changedKeys().hasOnly(['rating', 'updatedAt'])
+        && validRatingStars(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && placeDoc(resource.data.placeId).status == 'active'
+        && limitBumped(request.auth.uid, 'ratings', ratingId);
       allow delete: if isOwner(resource.data.userId);
     }
 

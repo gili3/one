@@ -20,6 +20,8 @@ import app.jarrabt.data.VIDEO_ENABLED
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlacesRepository
+import app.jarrabt.data.RatingsRepository
+import app.jarrabt.data.hasRequiredPhotos
 import app.jarrabt.data.isVideoSizeAllowed
 import app.jarrabt.data.uploadWorkName
 import app.jarrabt.data.toggleExperienceTag
@@ -70,7 +72,9 @@ data class ExperienceFormUi(
 ) {
     val photoCount get() = keptPhotos.size + newPhotos.size
     val videoCount get() = keptVideos.size + newVideos.size
-    val canSubmit get() = !saving && !uploading && place != null && rating in 1..5 && text.length <= MAX_EXPERIENCE_TEXT
+    /** S5: the rules refuse an experience without a photo (and, for a legacy one, an edit that leaves it without), so the button waits for one. */
+    val needsPhoto get() = !hasRequiredPhotos(photoCount)
+    val canSubmit get() = !saving && !uploading && place != null && rating in 1..5 && !needsPhoto && text.length <= MAX_EXPERIENCE_TEXT
 }
 
 private const val DRAFT_DELAY_MS = 1000L
@@ -85,6 +89,8 @@ class ExperienceFormViewModel(
     private val repo: ExperiencesRepository = ExperiencesRepository(),
     /** Batch 4: where a half-written new experience is kept; null (tests) disables drafts. */
     private val drafts: ExperienceDrafts? = null,
+    /** S5: the user's quick rating of the place; when it exists its stars start the form (they are what the place average counts). */
+    private val ratings: RatingsRepository = RatingsRepository(),
 ) : ViewModel() {
     private val _ui = MutableStateFlow(ExperienceFormUi())
     val ui: StateFlow<ExperienceFormUi> = _ui.asStateFlow()
@@ -106,13 +112,15 @@ class ExperienceFormViewModel(
             try {
                 val place = places.place(placeId)
                 val mine: Experience? = if (place != null) repo.mine(placeId, uid) else null
+                // A failed read just falls back to the experience's own copy of the stars.
+                val rated: Int? = if (place != null) runCatching { ratings.mine(placeId, uid) }.getOrNull() else null
                 // A draft only ever fills a NEW experience; once one exists (saved or uploaded) any leftover draft is stale.
                 val draft = if (mine == null) drafts?.load(uid, placeId) else null
                 if (mine != null) drafts?.clear(uid, placeId)
                 _ui.value = ExperienceFormUi(
                     loading = false, place = place, isEdit = mine != null, uploading = up, uploadFailed = failed,
                     rejectReason = mine?.let { visibleRejectReason(it.status, it.rejectReason) },
-                    rating = mine?.rating ?: draft?.rating ?: 0, text = mine?.text ?: draft?.text.orEmpty(),
+                    rating = rated ?: mine?.rating ?: draft?.rating ?: 0, text = mine?.text ?: draft?.text.orEmpty(),
                     visitDateMillis = mine?.visitDateMillis?.takeIf { it > 0 } ?: draft?.visitDateMillis?.takeIf { it > 0 } ?: System.currentTimeMillis(),
                     draftRestored = draft != null,
                     keptPhotos = mine?.photos.orEmpty(),

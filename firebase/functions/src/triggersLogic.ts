@@ -1,9 +1,12 @@
 // Pure decisions behind the Firestore triggers in triggers.ts (T15): no Firebase imports, so they are tested without an emulator.
 type Doc = Record<string, unknown> | undefined;
 
-/** Place ids whose rating aggregates may change when an experience is written (the old and the new place), or none when nothing relevant changed. */
-export function experiencePlacesToRecompute(before: Doc, after: Doc): string[] {
-  const changed = !before || !after || before.status !== after.status || before.rating !== after.rating || before.placeId !== after.placeId;
+/**
+ * Place ids whose rating aggregates may change when a rating (`ratings/{placeId}_{uid}`) is written: the old and the new place,
+ * or none when nothing relevant changed (e.g. only `updatedAt`). Ratings count at once; there is no review status.
+ */
+export function ratingPlacesToRecompute(before: Doc, after: Doc): string[] {
+  const changed = !before || !after || before.rating !== after.rating || before.placeId !== after.placeId;
   if (!changed) return [];
   const ids = new Set<string>();
   if (typeof before?.placeId === 'string' && before.placeId) ids.add(before.placeId);

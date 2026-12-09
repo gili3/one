@@ -9,9 +9,11 @@ import app.jarrabt.data.Experience
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlacesRepository
+import app.jarrabt.data.RatingsRepository
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,11 +31,13 @@ data class PlaceDetailUi(
     val categoryName: String = "",
     val experiences: List<Experience> = emptyList(),
     val mine: Experience? = null,
+    /** S4: the user's own star rating of this place (1..5), saved at once and apart from any experience; null = not rated. */
+    val myStars: Int? = null,
+    val ratingSaving: Boolean = false,
+    @StringRes val ratingError: Int? = null,
     val expLoading: Boolean = false,
     val expEnd: Boolean = false,
     val expError: Boolean = false,
-    /** True from the moment the inline composer sent an experience until the user's own experience has been re-read. */
-    val justSent: Boolean = false,
     /** The place's city zone (T30): «open now» and event times are shown on that clock, not the phone's. */
     val zone: TimeZone = TimeZone.getDefault(),
     val events: List<Event> = emptyList(),
@@ -49,6 +53,7 @@ class PlaceDetailViewModel(
     private val isGuest: Boolean,
     private val repo: PlacesRepository = PlacesRepository(),
     private val expRepo: ExperiencesRepository = ExperiencesRepository(),
+    private val ratingsRepo: RatingsRepository = RatingsRepository(),
     private val eventsRepo: EventsRepository = EventsRepository(),
 ) : ViewModel() {
     private val _ui = MutableStateFlow(PlaceDetailUi())
@@ -102,14 +107,63 @@ class PlaceDetailViewModel(
         loadMoreExperiences()
         if (!isGuest) viewModelScope.launch {
             val mine = runCatching { expRepo.mine(placeId, uid) }.getOrNull()
-            _ui.update { it.copy(mine = mine, justSent = false) }
+            _ui.update { it.copy(mine = mine) }
+        }
+        if (!isGuest) viewModelScope.launch {
+            // A failed read leaves what is shown (null on first load) instead of claiming "not rated".
+            runCatching { ratingsRepo.mine(placeId, uid) }.onSuccess { stars -> _ui.update { it.copy(myStars = stars) } }
         }
     }
 
-    /** The inline composer sent an experience: hide it right away and re-read the user's own (now pending) one. */
-    fun onExperienceSent() {
-        _ui.update { it.copy(justSent = true) }
-        reloadExperiences()
+    /**
+     * S4: saves the user's star rating at once (no text, no photo, no review). The stars show immediately; when the write fails
+     * (rate limit, no network) they go back to what was stored and the error is shown. Tapping the stars already saved does nothing.
+     */
+    fun rate(stars: Int) {
+        val s = _ui.value
+        if (isGuest || s.ratingSaving || s.myStars == stars) return
+        val before = s.myStars
+        _ui.update { it.copy(myStars = stars, ratingSaving = true, ratingError = null) }
+        viewModelScope.launch {
+            try {
+                ratingsRepo.save(uid, placeId, stars)
+                _ui.update { it.copy(ratingSaving = false) }
+                refreshPlaceQuietly()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("place.rate", e)
+                _ui.update { it.copy(myStars = before, ratingSaving = false, ratingError = actionErrorFor(e)) }
+            }
+        }
+    }
+
+    /** S4: removes the user's rating (the stars empty out at once; they come back if the delete fails). */
+    fun clearRating() {
+        val s = _ui.value
+        if (isGuest || s.ratingSaving || s.myStars == null) return
+        val before = s.myStars
+        _ui.update { it.copy(myStars = null, ratingSaving = true, ratingError = null) }
+        viewModelScope.launch {
+            try {
+                ratingsRepo.delete(uid, placeId)
+                _ui.update { it.copy(ratingSaving = false) }
+                refreshPlaceQuietly()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("place.rate", e)
+                _ui.update { it.copy(myStars = before, ratingSaving = false, ratingError = actionErrorFor(e)) }
+            }
+        }
+    }
+
+    /** The `onRatingWritten` function recomputes the place a moment after the write: re-read it (no spinner) to show the new average. */
+    private fun refreshPlaceQuietly() {
+        viewModelScope.launch {
+            delay(2_000)
+            runCatching { repo.place(placeId) }.getOrNull()?.let { fresh -> _ui.update { it.copy(place = fresh) } }
+        }
     }
 
     /** Upcoming published events at this place; loaded once when the activity tab is first opened. */

@@ -31,7 +31,7 @@
     <string name="photos_visitors">صور الزوار</string>
     <string name="photos_visitors_note">من تجارب العملاء المعتمدة، وليست صوراً رسمية.</string>
     <string name="photos_visitors_empty">لا توجد صور من الزوار بعد</string>
-    <string name="reviews_approved_note">المتوسط محسوب من التجارب المعتمدة فقط.</string>
+    <string name="reviews_approved_note">المتوسط محسوب من تقييمات المستخدمين بالنجوم.</string>
     <string name="place_hours_title">ساعات العمل</string>
     <string name="place_day_closed">مغلق</string>
     <string name="place_day_24h">24 ساعة</string>
@@ -82,6 +82,7 @@
     <string name="exp_text_hint">اكتب تجربتك (اختياري)</string>
     <string name="exp_visit_date">تاريخ الزيارة: %1$s</string>
     <string name="exp_photos">الصور (%1$d/%2$d)</string>
+    <string name="exp_photo_required">أضف صورة واحدة على الأقل لإرسال تجربتك</string>
     <string name="exp_add_photos">إضافة صور</string>
     <string name="exp_videos">الفيديو (%1$d/%2$d)</string>
     <string name="exp_add_video">إضافة فيديو</string>
@@ -254,6 +255,9 @@
     <string name="rate_text_hint">شاركنا تفاصيل تجربتك في هذا المكان</string>
     <string name="rate_add_media">إضافة صور وفيديو</string>
     <string name="rate_media_dialog_title">ماذا تريد أن تضيف؟</string>
+    <string name="rate_quick_hint">اضغط على النجوم ليُحفظ تقييمك فورًا</string>
+    <string name="rate_saved">تم حفظ تقييمك</string>
+    <string name="rate_remove">حذف تقييمي</string>
     <string name="rate_pick_stars">اختر عدد النجوم لتفعيل الإرسال</string>
     <string name="rate_sent">تم إرسال تجربتك وستظهر للجميع بعد المراجعة</string>
     <string name="rate_media_count">%1$d صورة · %2$d فيديو</string>

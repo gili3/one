@@ -153,7 +153,7 @@ fun ProfileScreen(
                         listOf(
                             (stats?.experiences?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_experiences),
                             (stats?.saved?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_saved),
-                            (stats?.published?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_ratings),
+                            (stats?.ratings?.let { nf.format(it) } ?: "–") to stringResource(R.string.prof_stat_ratings),
                         ),
                     )
 

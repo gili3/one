@@ -34,12 +34,12 @@ beforeEach(async () => {
 
 const uids = new WeakMap(); // which uid a test context belongs to (put() needs it for the rate-limit counter)
 const as = (uid, claims = {}) => { const f = env.authenticatedContext(uid, { email_verified: true, ...claims }).firestore(); uids.set(f, uid); return f; };
-// T11: comments, likes and reports are only accepted together with a bump of the user's counter (one batch). put() does what the app does;
+// T11: comments, likes, ratings and reports are only accepted together with a bump of the user's counter (one batch). put() does what the app does;
 // anything else (seeding with rules disabled, other collections, anonymous contexts) is a plain setDoc.
 async function put(db, path, data) {
   const [col, id] = path.split('/');
   const uid = uids.get(db);
-  if (!['comments', 'likes', 'helpful', 'reports'].includes(col) || !uid) return setDoc(doc(db, path), data);
+  if (!['comments', 'likes', 'helpful', 'ratings', 'reports'].includes(col) || !uid) return setDoc(doc(db, path), data);
   const limitPath = `users/${uid}/limits/${col === 'helpful' ? 'likes' : col}`; // «مفيد» shares the likes counter (batch 6)
   let prev;
   await env.withSecurityRulesDisabled(async (ctx) => { const s = await getDoc(doc(ctx.firestore(), limitPath)); prev = s.exists() ? s.data() : undefined; });
@@ -48,11 +48,34 @@ async function put(db, path, data) {
   b.set(doc(db, path), data);
   return b.commit();
 }
+// S5: an experience is only accepted together with the user's rating of the place (its stars must equal ratings/{id} after the commit).
+// putExp() does what the app does: one batch with the rating (created or changed, with the counter bump) and the experience.
+async function putExp(db, path, data) {
+  const [, id] = path.split('/');
+  const uid = uids.get(db);
+  if (!uid || !id.endsWith(`_${uid}`) || !Number.isInteger(data.rating) || data.rating < 1 || data.rating > 5) return setDoc(doc(db, path), data);
+  const placeId = id.slice(0, -(uid.length + 1));
+  let prevRating, prevCounter;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const r = await getDoc(doc(ctx.firestore(), `ratings/${id}`)); prevRating = r.exists() ? r.data().rating : undefined;
+    const c = await getDoc(doc(ctx.firestore(), `users/${uid}/limits/ratings`)); prevCounter = c.exists() ? c.data() : undefined;
+  });
+  const b = writeBatch(db);
+  if (prevRating !== data.rating) {
+    b.set(doc(db, `users/${uid}/limits/ratings`), { start: prevCounter ? prevCounter.start : serverTimestamp(), count: prevCounter ? prevCounter.count + 1 : 1, at: serverTimestamp(), lastId: id });
+    if (prevRating === undefined) b.set(doc(db, `ratings/${id}`), { userId: uid, placeId, rating: data.rating, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    else b.update(doc(db, `ratings/${id}`), { rating: data.rating, updatedAt: serverTimestamp() });
+  }
+  b.set(doc(db, path), data);
+  return b.commit();
+}
+// Seeds the rating document an already stored experience of u1 (rating 5) goes with.
+const seedRating = (db, id = 'p1_u1', rating = 5) => setDoc(doc(db, `ratings/${id}`), { userId: id.split('_')[1], placeId: id.split('_')[0], rating, createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
 const anon = () => env.unauthenticatedContext().firestore();
 const staff = (perms) => as('staff1', { admin: true, perms });
 const exp = (over = {}) => ({
   userId: 'u1', userName: 'سارة', placeId: 'p1', placeName: PLACE.name, lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
-  text: 'تجربة رائعة', photos: [], rating: 5, visitDate: Timestamp.now(), status: 'pending',
+  text: 'تجربة رائعة', photos: [expUrl('u1', 'p1_u1', 'a.jpg')], rating: 5, visitDate: Timestamp.now(), status: 'pending',
   likeCount: 0, commentCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
 
 const BUCKET = 'https://firebasestorage.googleapis.com/v0/b/demo-bucket/o/';
@@ -139,32 +162,33 @@ test('staff without permission cannot write places', async () => {
   await assertFails(setDoc(doc(staff(['reports.manage']), 'places/x'), base));
 });
 test('user creates own experience with correct id', async () => {
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp()));
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', exp()));
 });
 test('experience quick tags: known keys up to 4 are accepted; unknown, duplicates-over-cap and non-lists are rejected', async () => {
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['good_service', 'clean'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['bogus'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: ['good_service', 'crowded', 'great_food', 'clean', 'quiet'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ tags: 'clean' })));
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', exp({ tags: ['good_service', 'clean'] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ tags: ['bogus'] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ tags: ['good_service', 'crowded', 'great_food', 'clean', 'quiet'] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ tags: 'clean' })));
 });
 test('experience quick tags can be edited by the owner (back to pending) but not by others', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
   });
   const patch = { tags: ['quiet'], status: 'pending', updatedAt: serverTimestamp() };
   await assertSucceeds(updateDoc(doc(as('u1'), 'experiences/p1_u1'), patch));
   await assertFails(updateDoc(doc(as('u2'), 'experiences/p1_u1'), patch));
 });
 test('experience: wrong id, forged status, bad rating, unverified email are rejected', async () => {
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_zzz'), exp()));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ status: 'approved' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ rating: 6 })));
-  await assertFails(setDoc(doc(as('u1', { email_verified: false }), 'experiences/p1_u1'), exp()));
+  await assertFails(putExp(as('u1'), 'experiences/p1_zzz', exp()));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ status: 'approved' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ rating: 6 })));
+  await assertFails(putExp(as('u1', { email_verified: false }), 'experiences/p1_u1', exp()));
 });
 test('experience may carry at most one video URL; videos must be a list', async () => {
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [expUrl('u1', 'p1_u1', 'v.mp4')] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [expUrl('u1', 'p1_u1', 'a.mp4'), expUrl('u1', 'p1_u1', 'b.mp4')] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: expUrl('u1', 'p1_u1', 'v.mp4') })));
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', exp({ videos: [expUrl('u1', 'p1_u1', 'v.mp4')] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ videos: [expUrl('u1', 'p1_u1', 'a.mp4'), expUrl('u1', 'p1_u1', 'b.mp4')] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ videos: expUrl('u1', 'p1_u1', 'v.mp4') })));
 });
 test('T21 a video poster: one image URL from the own experience folder, optional, list only', async () => {
   const v = expUrl('u1', 'p1_u1', 'v.mp4'), t = expUrl('u1', 'p1_u1', 't.jpg');
@@ -172,7 +196,7 @@ test('T21 a video poster: one image URL from the own experience folder, optional
   // write to the same id would be an update, which other rules judge.
   const put = async (over) => {
     await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), 'experiences/p1_u1')); });
-    return setDoc(doc(as('u1'), 'experiences/p1_u1'), exp(over));
+    return putExp(as('u1'), 'experiences/p1_u1', exp(over));
   };
   await assertSucceeds(put({ videos: [v], videoThumbs: [t] }));
   await assertSucceeds(put({ videos: [v] }), 'older videos have no poster');
@@ -185,6 +209,7 @@ test('T21 a video poster: one image URL from the own experience folder, optional
 test('T21 the owner can add or replace the poster in an edit; another user cannot', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
   });
   const patch = { videos: [expUrl('u1', 'p1_u1', 'v.mp4')], videoThumbs: [expUrl('u1', 'p1_u1', 't.jpg')], status: 'pending', updatedAt: serverTimestamp() };
   await assertFails(updateDoc(doc(as('u2'), 'experiences/p1_u1'), patch));
@@ -200,25 +225,26 @@ test('T28-5 attendee experience: needs a started, published event of the same pl
     await setDoc(doc(f, 'events/hidden'), { ...ev, placeId: 'p1', startsAt: past, status: 'draft' });
   });
   const ok = exp({ eventId: 'started', eventTitle: 'مهرجان' });
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), ok));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'started', eventTitle: 'عنوان مزوّر' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'future', eventTitle: 'مهرجان' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'other', eventTitle: 'مهرجان' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'hidden', eventTitle: 'مهرجان' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'missing', eventTitle: 'مهرجان' })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ eventId: 'started' })));
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', ok));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'started', eventTitle: 'عنوان مزوّر' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'future', eventTitle: 'مهرجان' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'other', eventTitle: 'مهرجان' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'hidden', eventTitle: 'مهرجان' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'missing', eventTitle: 'مهرجان' })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ eventId: 'started' })));
 });
 test('T28-5 an attendee experience can be edited while the event link stays as it was, but the link cannot be forged later', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const f = ctx.firestore();
     await setDoc(doc(f, 'events/gone'), { title: 'ملغاة', cityId: 'khartoum', locationText: 'x', placeId: 'p1', startsAt: Timestamp.fromMillis(Date.now() - 86_400_000), status: 'cancelled', createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
     await setDoc(doc(f, 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved', eventId: 'gone', eventTitle: 'ملغاة' });
+    await seedRating(f);
   });
   await assertSucceeds(updateDoc(doc(as('u1'), 'experiences/p1_u1'), { text: 'تعديل', status: 'pending', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(as('u1'), 'experiences/p1_u1'), { eventId: 'other', eventTitle: 'x', status: 'pending', updatedAt: serverTimestamp() }));
 });
 test('experience on an archived place is rejected', async () => {
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p2_u1'), exp({ placeId: 'p2' })));
+  await assertFails(putExp(as('u1'), 'experiences/p2_u1', exp({ placeId: 'p2' })));
 });
 test('pending experiences are private to owner/moderators; approved are visible', async () => {
   await assertFails(getDoc(doc(as('u1'), 'experiences/p1_u2')));
@@ -230,6 +256,10 @@ test('owner can look up own non-existent review by id', async () => {
   await assertSucceeds(getDoc(doc(as('u1'), 'experiences/p1_u1')));
 });
 test('owner edit must return to pending and cannot touch counters', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { // u2's stored experience has a photo and its rating, as every one written after S5 does
+    await updateDoc(doc(ctx.firestore(), 'experiences/p1_u2'), { photos: [expUrl('u2', 'p1_u2', 'a.jpg')] });
+    await seedRating(ctx.firestore(), 'p1_u2', 4);
+  });
   const db = as('u2');
   await assertSucceeds(updateDoc(doc(db, 'experiences/p1_u2'), { text: 'محدّث', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(db, 'experiences/p1_u2'), { likeCount: 99, updatedAt: serverTimestamp() }));
@@ -761,17 +791,18 @@ test('D03 users photoUrl: only own Storage avatar folder or a Google account pho
 });
 test('D03 experience media: only the author\'s own experience folder in Storage; external links and foreign folders are rejected', async () => {
   const ok = [expUrl('u1', 'p1_u1', 'a.jpg'), expUrl('u1', 'p1_u1', 'b.jpg')];
-  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: ok })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: ['https://evil.example.com/a.jpg'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: [ok[0], 'https://evil.example.com/b.jpg'] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: [expUrl('u2', 'p1_u2', 'a.jpg')] }))); // someone else's file
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: [123] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: ['https://evil.example.com/v.mp4'] })));
-  await assertFails(setDoc(doc(guest('g1', { email_verified: true }), 'experiences/p1_g1'), exp({ userId: 'g1' }))); // guests cannot write
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: ok })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: ['https://evil.example.com/a.jpg'] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [ok[0], 'https://evil.example.com/b.jpg'] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [expUrl('u2', 'p1_u2', 'a.jpg')] }))); // someone else's file
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [123] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ videos: ['https://evil.example.com/v.mp4'] })));
+  await assertFails(putExp(guest('g1', { email_verified: true }), 'experiences/p1_g1', exp({ userId: 'g1' }))); // guests cannot write
 });
 test('D03 experience update: new external link is rejected, own Storage link keeps working', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
   });
   const patch = (photos) => ({ photos, status: 'pending', updatedAt: serverTimestamp() });
   await assertFails(updateDoc(doc(as('u1'), 'experiences/p1_u1'), patch(['https://evil.example.com/a.jpg'])));
@@ -789,7 +820,7 @@ const ban = (uid, status = 'banned') => env.withSecurityRulesDisabled(async (ctx
 });
 test('D05 banned user (valid token) cannot create experiences, comments, likes or reports', async () => {
   await ban('u1');
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp()));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp()));
   await assertFails(put(as('u1'), 'comments/c1', comment()));
   await assertFails(put(as('u1'), 'likes/p1_u3_u1', { experienceId: 'p1_u3', userId: 'u1', createdAt: serverTimestamp() }));
   await assertFails(put(as('u1'), 'reports/r1', { reporterId: 'u1', targetType: 'place', targetId: 'p1', reason: 'spam', status: 'new', createdAt: serverTimestamp() }));
@@ -797,6 +828,7 @@ test('D05 banned user (valid token) cannot create experiences, comments, likes o
 test('D05 banned user cannot edit an existing experience or comment; other users are unaffected', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
     await put(ctx.firestore(), 'comments/mine', { experienceId: 'p1_u3', userId: 'u1', userName: 'سارة', text: 'x', status: 'visible' });
   });
   await ban('u1');
@@ -841,8 +873,8 @@ test('T01: avatar and experience URLs from another bucket are rejected', async (
   const otherAvatar = `${OTHER_BUCKET}avatars%2Fu1%2Fa.jpg?alt=media&token=t`;
   const otherExp = `${OTHER_BUCKET}experiences%2Fu1%2Fp1_u1%2Fa.jpg?alt=media&token=t`;
   await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { photoUrl: otherAvatar }));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ photos: [otherExp] })));
-  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ videos: [otherExp.replace('a.jpg', 'v.mp4')] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [otherExp] })));
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ videos: [otherExp.replace('a.jpg', 'v.mp4')] })));
   await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1'), { photoUrl: avatarUrl('u1', 'a.jpg') })); // own bucket still works
 });
 test('T01: a bucket name that only starts with ours is rejected', async () => {
@@ -1131,4 +1163,160 @@ test('T26 a client cannot mark its own picture as reviewed (create and update)',
   await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { photoUrl: avatarUrl('u1', 'b.jpg'), avatarReviewed: avatarUrl('u1', 'b.jpg') }));
   await assertFails(updateDoc(doc(staff(['comments.moderate', 'users.ban']), 'users/u1'), { avatarReviewed: 'x' }));
   await assertSucceeds(updateDoc(doc(as('u1'), 'users/u1'), { photoUrl: avatarUrl('u1', 'b.jpg') })); // a plain picture change stays allowed
+});
+
+// ---------- ratings (S1 of RATINGS_SPLIT_PLAN) ----------
+const rt = (uid, over = {}) => ({ userId: uid, placeId: 'p1', rating: 4, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
+
+test('ratings: a verified user rates an active place under their own id; the owner reads it, others cannot', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'ratings/p1_u1')));
+  await assertFails(getDoc(doc(as('u2'), 'ratings/p1_u1')));
+  await assertFails(getDoc(doc(anon(), 'ratings/p1_u1')));
+});
+
+test('ratings: the owner can read a rating that does not exist yet (lookup by id)', async () => {
+  await assertSucceeds(getDoc(doc(as('u1'), 'ratings/p1_u1')));
+});
+
+test('ratings: only 1..5 whole stars, only the five fields', async () => {
+  for (const bad of [0, 6, -1, 3.5, '4', null]) await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: bad })));
+  for (const ok of [1, 2, 3, 4, 5]) await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: ok })));
+  await assertFails(put(as('u2'), 'ratings/p1_u2', rt('u2', { text: 'نص' }))); // a rating carries no text
+  await assertFails(put(as('u2'), 'ratings/p1_u2', rt('u2', { photos: [] })));
+  await assertFails(put(as('u2'), 'ratings/p1_u2', { userId: 'u2', placeId: 'p1', rating: 4, createdAt: serverTimestamp() })); // updatedAt missing
+});
+
+test('ratings: wrong id, someone else\'s uid, archived or missing place, forged times are refused', async () => {
+  await assertFails(put(as('u1'), 'ratings/p1_zzz', rt('u1')));
+  await assertFails(put(as('u1'), 'ratings/p1_u2', rt('u2'))); // as u2, from u1
+  await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u2')));
+  await assertFails(put(as('u1'), 'ratings/p2_u1', rt('u1', { placeId: 'p2' }))); // archived
+  await assertFails(put(as('u1'), 'ratings/nope_u1', rt('u1', { placeId: 'nope' }))); // no such place
+  await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1', { createdAt: Timestamp.fromMillis(1) })));
+  await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1', { updatedAt: Timestamp.fromMillis(1) })));
+});
+
+test('ratings: an unverified account, a guest and a write without the counter bump are refused', async () => {
+  await assertFails(put(as('u1', { email_verified: false }), 'ratings/p1_u1', rt('u1')));
+  await assertFails(setDoc(doc(guest('g1'), 'ratings/p1_g1'), rt('g1')));
+  await assertFails(setDoc(doc(as('u1'), 'ratings/p1_u1'), rt('u1'))); // no bump
+  await assertFails(setDoc(doc(anon(), 'ratings/p1_u1'), rt('u1')));
+});
+
+test('ratings: a banned account and maintenance mode refuse the write', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'users/u1'), { displayName: 'سارة', status: 'banned' }); });
+  await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'app_settings/maintenance'), { enabled: true }); });
+  await assertFails(put(as('u2'), 'ratings/p1_u2', rt('u2')));
+});
+
+test('ratings: the owner changes the stars (with a bump) and nothing else; others cannot', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  const bump = async (db, id) => { // what the app does on an edit: move the counter one step in the same batch
+    let prev; await env.withSecurityRulesDisabled(async (ctx) => { prev = (await getDoc(doc(ctx.firestore(), 'users/u1/limits/ratings'))).data(); });
+    const b = writeBatch(db);
+    b.set(doc(db, 'users/u1/limits/ratings'), { start: prev.start, count: prev.count + 1, at: serverTimestamp(), lastId: id });
+    return b;
+  };
+  const u1 = as('u1'); // a batch is committed by the context that built it
+  let b = await bump(u1, 'p1_u1'); b.update(doc(u1, 'ratings/p1_u1'), { rating: 2, updatedAt: serverTimestamp() });
+  await assertSucceeds(b.commit());
+  await assertFails(updateDoc(doc(u1, 'ratings/p1_u1'), { rating: 3, updatedAt: serverTimestamp() })); // no bump
+  b = await bump(u1, 'p1_u1'); b.update(doc(u1, 'ratings/p1_u1'), { rating: 3, updatedAt: serverTimestamp(), placeId: 'p2' });
+  await assertFails(b.commit()); // the place cannot be changed
+  b = await bump(u1, 'p1_u1'); b.update(doc(u1, 'ratings/p1_u1'), { rating: 9, updatedAt: serverTimestamp() });
+  await assertFails(b.commit());
+  await assertFails(updateDoc(doc(as('u2'), 'ratings/p1_u1'), { rating: 1, updatedAt: serverTimestamp() }));
+});
+
+test('ratings: only the owner deletes a rating', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  await assertFails(deleteDoc(doc(as('u2'), 'ratings/p1_u1')));
+  await assertFails(deleteDoc(doc(staff(['places.write']), 'ratings/p1_u1')));
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'ratings/p1_u1')));
+});
+
+test('ratings: the rate limit (30 / 10 min) stops the 31st write and the counter cannot be forged', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/u1/limits/ratings'), { start: Timestamp.now(), count: 29, at: Timestamp.now(), lastId: 'x' });
+  });
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1'))); // the 30th
+  await assertFails(put(as('u1'), 'ratings/p1_u1', rt('u1', { rating: 5 }))); // the 31st in the window
+  const u1 = as('u1');
+  const b = writeBatch(u1); // a counter that jumps back to 1 inside the open window is refused
+  b.set(doc(u1, 'users/u1/limits/ratings'), { start: Timestamp.now(), count: 1, at: serverTimestamp(), lastId: 'p1_u1' });
+  b.update(doc(u1, 'ratings/p1_u1'), { rating: 1, updatedAt: serverTimestamp() });
+  await assertFails(b.commit());
+});
+
+test('ratings: a profile can list and count its own ratings, never someone else\'s; moderators read all', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  await assertSucceeds(getDocs(query(collection(as('u1'), 'ratings'), where('userId', '==', 'u1'))));
+  const n = await assertSucceeds(getCountFromServer(query(collection(as('u1'), 'ratings'), where('userId', '==', 'u1'))));
+  assert.equal(n.data().count, 1);
+  await assertFails(getDocs(query(collection(as('u2'), 'ratings'), where('userId', '==', 'u1'))));
+  await assertFails(getDocs(collection(as('u2'), 'ratings')));
+  await assertSucceeds(getDoc(doc(staff(['experiences.moderate']), 'ratings/p1_u1')));
+  await assertFails(getDoc(doc(staff(['places.write']), 'ratings/p1_u1')));
+});
+
+test('ratings: the place aggregates stay function-only (a rating write cannot touch them)', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { ratingAvg: 5, ratingCount: 99 }));
+});
+
+// ---------- S5: a photo is required, and the stars of an experience equal its rating document ----------
+test('S5: creating an experience without a photo is refused, with one it works (rating written in the same batch)', async () => {
+  await assertFails(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [] })));
+  await assertSucceeds(putExp(as('u1'), 'experiences/p1_u1', exp({ photos: [expUrl('u1', 'p1_u1', 'a.jpg')] })));
+});
+
+test('S5: an experience written alone (no rating document) is refused; so is one whose stars differ from the rating', async () => {
+  await assertFails(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp())); // no ratings/p1_u1 after the commit
+  const u1 = as('u1');
+  const b = writeBatch(u1); // the rating says 3, the experience 5
+  b.set(doc(u1, 'users/u1/limits/ratings'), { start: serverTimestamp(), count: 1, at: serverTimestamp(), lastId: 'p1_u1' });
+  b.set(doc(u1, 'ratings/p1_u1'), { userId: 'u1', placeId: 'p1', rating: 3, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  b.set(doc(u1, 'experiences/p1_u1'), exp({ rating: 5 }));
+  await assertFails(b.commit());
+});
+
+test('S5: an experience may be written when the rating already exists with the same stars (no new rating write)', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await seedRating(ctx.firestore()); });
+  await assertSucceeds(setDoc(doc(as('u1'), 'experiences/p1_u1'), exp({ rating: 5 })));
+});
+
+test('S5: editing an experience keeps the stars equal to the rating: a changed rating must travel in the same batch', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
+  });
+  const patch = { rating: 2, status: 'pending', updatedAt: serverTimestamp() };
+  await assertFails(updateDoc(doc(as('u1'), 'experiences/p1_u1'), patch)); // rating document still says 5
+  const u1 = as('u1');
+  const b = writeBatch(u1);
+  b.set(doc(u1, 'users/u1/limits/ratings'), { start: serverTimestamp(), count: 1, at: serverTimestamp(), lastId: 'p1_u1' });
+  b.update(doc(u1, 'ratings/p1_u1'), { rating: 2, updatedAt: serverTimestamp() });
+  b.update(doc(u1, 'experiences/p1_u1'), patch);
+  await assertSucceeds(b.commit());
+});
+
+test('S5: a legacy experience without a photo cannot be edited until a photo is added, but it can still be deleted', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ photos: [], createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+    await seedRating(ctx.firestore());
+  });
+  const edit = (over) => updateDoc(doc(as('u1'), 'experiences/p1_u1'), { text: 'تعديل', status: 'pending', updatedAt: serverTimestamp(), ...over });
+  await assertFails(edit({}));
+  await assertFails(edit({ photos: [] }));
+  await assertSucceeds(edit({ photos: [expUrl('u1', 'p1_u1', 'a.jpg')] }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'experiences/p1_u1'), { ...exp({ photos: [], createdAt: Timestamp.now(), updatedAt: Timestamp.now() }), status: 'approved' });
+  });
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'experiences/p1_u1')));
+});
+
+test('S5: the quick rating is still allowed on its own (no experience, no photo)', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
 });

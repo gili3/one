@@ -143,13 +143,18 @@ class ExperiencesRepository(
         // T28-5: the title comes from the stored event name (the rules compare it with the event), and only an explicit event link is written.
         val eventFields: Map<String, Any> = if (input.eventId.isNotBlank()) mapOf("eventId" to input.eventId, "eventTitle" to input.eventTitle) else emptyMap()
 
+        // S3 / D2: the experience and the user's rating of the place are committed together (one batch), with the rating's limit bump.
+        val batch = db.batch()
+        db.stageRating(batch, uid, place.id, input.rating)
         if (existing.exists()) {
-            ref.update(
+            batch.update(
+                ref,
                 mapOf(
                     "text" to text, "photos" to photos, "videos" to videos, "videoThumbs" to videoThumbs, "tags" to tags, "rating" to input.rating, "visitDate" to visit,
                     "status" to "pending", "updatedAt" to FieldValue.serverTimestamp(),
                 ) + eventFields,
-            ).await()
+            )
+            batch.commit().await()
             // Best effort: drop photos the user removed.
             val old = (existing.get("photos") as? List<*>)?.filterIsInstance<String>().orEmpty()
             old.filter { it !in input.keptPhotos }.forEach { url ->
@@ -167,7 +172,8 @@ class ExperiencesRepository(
             // userName must equal users/{uid}.displayName (rules), so read it from there.
             val userName = db.collection("users").document(uid).get().await().getString("displayName")
                 ?: throw IllegalStateException("no profile")
-            ref.set(
+            batch.set(
+                ref,
                 hashMapOf(
                     "userId" to uid, "userName" to userName,
                     "placeId" to place.id, "placeName" to place.name,
@@ -176,7 +182,8 @@ class ExperiencesRepository(
                     "status" to "pending", "likeCount" to 0, "commentCount" to 0,
                     "createdAt" to FieldValue.serverTimestamp(), "updatedAt" to FieldValue.serverTimestamp(),
                 ) + eventFields,
-            ).await()
+            )
+            batch.commit().await()
         }
     }
 

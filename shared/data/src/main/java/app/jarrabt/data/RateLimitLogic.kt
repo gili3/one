@@ -1,13 +1,14 @@
 package app.jarrabt.data
 
 /**
- * T11: per-user limits on comments, likes and reports. The numbers MUST equal `limitMax`/`limitWindow` in firestore.rules
+ * T11: per-user limits on comments, likes, ratings and reports. The numbers MUST equal `limitMax`/`limitWindow` in firestore.rules
  * (firebase/tests/limits.sync.test.mjs fails when they differ); the rules are what enforces them, the app only follows them.
  */
 data class LimitSpec(val kind: String, val max: Int, val windowSeconds: Long)
 
 val COMMENT_LIMIT = LimitSpec("comments", max = 20, windowSeconds = 600)
 val LIKE_LIMIT = LimitSpec("likes", max = 60, windowSeconds = 600)
+val RATING_LIMIT = LimitSpec("ratings", max = 30, windowSeconds = 600)
 val REPORT_LIMIT = LimitSpec("reports", max = 10, windowSeconds = 3600)
 
 /**

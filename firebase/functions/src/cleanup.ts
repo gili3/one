@@ -101,7 +101,7 @@ export const onExperienceDeleted = onDocumentDeleted({ document: 'experiences/{i
   await purgeExperience(event.params.id, event.data?.get('userId') as string | undefined, Number.isFinite(deletedAtMs) ? deletedAtMs : Date.now());
 });
 
-/** B-03: a deleted place takes its saved-place entries and its photos with it (saves of it by users, `users/{uid}/savedPlaces/{placeId}`). */
+/** B-03: a deleted place takes its saved-place entries, its ratings and its photos with it (saves of it by users, `users/{uid}/savedPlaces/{placeId}`). */
 export const onPlaceDeleted = onDocumentDeleted({ document: 'places/{id}', region: REGION }, async (event) => {
   const id = event.params.id;
   const saves = await db.collectionGroup('savedPlaces').where('placeId', '==', id).get();
@@ -110,6 +110,7 @@ export const onPlaceDeleted = onDocumentDeleted({ document: 'places/{id}', regio
     group.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
+  await deleteQuery(db.collection('ratings').where('placeId', '==', id)); // ratings of a deleted place (onRatingWritten skips a missing place)
   await closeReportsOf('place', id);
   await deleteFolder(placeFolder(id));
 });

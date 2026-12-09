@@ -30,7 +30,7 @@ class RateLimitLogicTest {
     }
 
     @Test fun limitsMatchWhatTheProductPromises() {
-        assertEquals(listOf("comments" to 20, "likes" to 60, "reports" to 10), listOf(COMMENT_LIMIT, LIKE_LIMIT, REPORT_LIMIT).map { it.kind to it.max })
-        assertEquals(listOf(600L, 600L, 3600L), listOf(COMMENT_LIMIT, LIKE_LIMIT, REPORT_LIMIT).map { it.windowSeconds })
+        assertEquals(listOf("comments" to 20, "likes" to 60, "ratings" to 30, "reports" to 10), listOf(COMMENT_LIMIT, LIKE_LIMIT, RATING_LIMIT, REPORT_LIMIT).map { it.kind to it.max })
+        assertEquals(listOf(600L, 600L, 600L, 3600L), listOf(COMMENT_LIMIT, LIKE_LIMIT, RATING_LIMIT, REPORT_LIMIT).map { it.windowSeconds })
     }
 }

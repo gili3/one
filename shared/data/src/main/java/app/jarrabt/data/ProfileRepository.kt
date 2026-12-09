@@ -17,7 +17,10 @@ private const val PROFILE_RECENT_LIMIT = 30L
  * Read-only numbers and photos for the profile page. The rules let a user list their own experiences
  * (`userId == uid`, any status) and their own `savedPlaces`; counts use Firestore aggregation (one cheap read per 1000 docs).
  */
-class ProfileRepository(private val db: FirebaseFirestore, private val storage: FirebaseStorage) {
+class ProfileRepository(
+    private val db: FirebaseFirestore, private val storage: FirebaseStorage,
+    private val ratings: RatingsRepository = RatingsRepository(db),
+) {
     constructor() : this(FirebaseFirestore.getInstance(), FirebaseStorage.getInstance())
 
     private fun mine(uid: String) = db.collection("experiences").whereEqualTo("userId", uid)
@@ -26,7 +29,8 @@ class ProfileRepository(private val db: FirebaseFirestore, private val storage: 
         val all = async { mine(uid).count().get(AggregateSource.SERVER).await().count }
         val published = async { mine(uid).whereEqualTo("status", "approved").count().get(AggregateSource.SERVER).await().count }
         val saved = async { db.collection("users").document(uid).collection("savedPlaces").count().get(AggregateSource.SERVER).await().count }
-        ProfileStats(all.await().toInt(), published.await().toInt(), saved.await().toInt())
+        val rated = async { ratings.count(uid) }
+        ProfileStats(all.await().toInt(), published.await().toInt(), saved.await().toInt(), rated.await())
     }
 
     /** The user's latest experiences (any status), newest first. Index: userId + createdAt↓. */
