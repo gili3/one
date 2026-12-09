@@ -444,8 +444,6 @@
     <string name="a11y_helpful_count">مفيد، العدد %1$d</string>
     <string name="a11y_helpful_on">وضعت علامة مفيد</string>
     <string name="a11y_helpful_off">لم تضع علامة مفيد</string>
-    <string name="sort_newest">الأحدث</string>
-    <string name="sort_top">الأعلى تقييمًا</string>
     <string name="sort_helpful">الأكثر فائدة</string>
     <string name="author_open">فتح ملف الكاتب</string>
     <string name="author_title">ملف الكاتب</string>
