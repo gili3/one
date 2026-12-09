@@ -40,6 +40,10 @@ jobs:
         with: { node-version: '22' }
       - name: Install
         run: npm --prefix firebase ci
+      - name: Build functions (the logic tests import functions/lib/*.js)
+        run: |
+          npm --prefix firebase/functions ci
+          npm --prefix firebase/functions run build
       - name: Tests (emulators)
         working-directory: firebase
         env:
