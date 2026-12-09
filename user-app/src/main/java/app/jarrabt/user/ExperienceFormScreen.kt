@@ -98,10 +98,10 @@ fun formatDate(millis: Long): String = DateFormat.getDateInstance(DateFormat.MED
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, eventId: String = "", eventTitle: String = "") {
-    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId-$eventId") { ExperienceFormViewModel(placeId, session.uid, eventId, eventTitle, drafts = ExperienceDrafts(appContext)) }
-    val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appContext = context.applicationContext
+    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId-$eventId") { ExperienceFormViewModel(placeId, session.uid, eventId, eventTitle, drafts = ExperienceDrafts(appContext)) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
     var showDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
