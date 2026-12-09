@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import app.jarrabt.data.Comment
 import app.jarrabt.data.MAX_COMMENT_TEXT
 import app.jarrabt.data.SocialRepository
+import app.jarrabt.data.editedCommentText
+import app.jarrabt.data.replyParentId
+import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,13 +73,68 @@ class LikeViewModel(
     }
 }
 
+/** Batch 6: «مفيد», one per experience card. Same optimistic toggle as [LikeViewModel] (and the same [LikeUi] / [shownLikeCount]), on the `helpful` documents. */
+class HelpfulViewModel(
+    private val experienceId: String,
+    private val uid: String,
+    private val isGuest: Boolean,
+    private val repo: SocialRepository = SocialRepository(),
+) : ViewModel() {
+    private val _ui = MutableStateFlow(LikeUi())
+    val ui: StateFlow<LikeUi> = _ui.asStateFlow()
+
+    init {
+        if (!isGuest) viewModelScope.launch {
+            val on = runCatching { repo.isHelpful(experienceId, uid) }.getOrDefault(false)
+            _ui.update { it.copy(liked = on) }
+        }
+    }
+
+    fun toggle(serverCount: Long) {
+        if (isGuest) { _ui.update { it.copy(error = R.string.helpful_guest) }; return }
+        val s = _ui.value
+        if (s.busy) return
+        val target = !s.liked
+        _ui.update {
+            val r = it.rebased(serverCount)
+            r.copy(liked = target, delta = r.delta + if (target) 1 else -1, baseCount = r.baseCount ?: serverCount, busy = true, error = null)
+        }
+        viewModelScope.launch {
+            try {
+                repo.setHelpful(experienceId, uid, target)
+                _ui.update { it.copy(busy = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ui.update { it.copy(liked = !target, delta = it.delta + if (target) -1 else 1, busy = false, error = actionErrorFor(e)) }
+            }
+        }
+    }
+}
+
 data class CommentsUi(
+    /** Oldest first; flat. [threadComments] turns it into threads for display. */
     val comments: List<Comment> = emptyList(),
     val input: String = "",
     val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val loadingOlder: Boolean = false,
+    val endReached: Boolean = true,
     val sending: Boolean = false,
+    /** The comment the input box answers, or null for a new top-level comment. */
+    val replyTo: Comment? = null,
+    val editingId: String? = null,
+    val editText: String = "",
+    val saving: Boolean = false,
+    /** Why the list could not load (shown with a retry button and the reason code). */
     @StringRes val error: Int? = null,
+    /** Why send / edit / delete failed (shown as a line, without a retry that would reload the list). */
+    @StringRes val actionError: Int? = null,
 )
+
+/** Newer data wins: [fresh] replaces the same ids in [current], older loaded comments stay, and the result is oldest first. */
+internal fun mergeComments(current: List<Comment>, fresh: List<Comment>): List<Comment> =
+    (current.associateBy { it.id } + fresh.associateBy { it.id }).values.sortedBy { it.createdAtMillis }
 
 class CommentsViewModel(
     private val experienceId: String,
@@ -85,38 +143,113 @@ class CommentsViewModel(
 ) : ViewModel() {
     private val _ui = MutableStateFlow(CommentsUi())
     val ui: StateFlow<CommentsUi> = _ui.asStateFlow()
+    private var cursor: DocumentSnapshot? = null
 
     init { load() }
 
-    fun load() {
+    /** First page; the retry button and the first open. Keeps nothing from before. */
+    fun load() = fetchFirst { _ui.update { it.copy(loading = true, error = null, actionError = null) } }
+
+    /** Pull to refresh: the list stays on screen while the new first page loads. */
+    fun refresh() {
+        if (_ui.value.refreshing) return
+        fetchFirst { _ui.update { it.copy(refreshing = true, actionError = null) } }
+    }
+
+    private fun fetchFirst(markBusy: () -> Unit) {
         viewModelScope.launch {
-            _ui.update { it.copy(loading = true, error = null) }
+            markBusy()
             try {
-                val list = repo.comments(experienceId)
-                _ui.update { it.copy(comments = list, loading = false) }
+                val page = repo.commentsPage(experienceId)
+                cursor = page.cursor
+                _ui.update { it.copy(comments = page.items, endReached = page.endReached, loading = false, refreshing = false, error = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(loading = false, error = R.string.err_load) }
+                ErrorReason.record("comments.load", e)
+                // A failed refresh keeps the list that is already shown; only an empty screen gets the error with retry.
+                _ui.update { it.copy(loading = false, refreshing = false, error = if (it.comments.isEmpty()) R.string.err_load else null, actionError = if (it.comments.isEmpty()) null else R.string.err_load) }
+            }
+        }
+    }
+
+    /** The next older page, appended at the top of the list. */
+    fun loadOlder() {
+        val s = _ui.value
+        if (s.loadingOlder || s.endReached || cursor == null) return
+        viewModelScope.launch {
+            _ui.update { it.copy(loadingOlder = true, actionError = null) }
+            try {
+                val page = repo.commentsPage(experienceId, cursor)
+                cursor = page.cursor ?: cursor
+                _ui.update { it.copy(comments = mergeComments(it.comments, page.items), endReached = page.endReached, loadingOlder = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("comments.older", e)
+                _ui.update { it.copy(loadingOlder = false, actionError = R.string.err_load) }
             }
         }
     }
 
     fun setInput(t: String) = _ui.update { it.copy(input = t.take(MAX_COMMENT_TEXT)) }
 
+    /** Answer [c]; a reply to a reply is filed in the same thread. */
+    fun startReply(c: Comment) = _ui.update { it.copy(replyTo = c, editingId = null, editText = "") }
+
+    fun cancelReply() = _ui.update { it.copy(replyTo = null) }
+
     fun send() {
-        val text = _ui.value.input.trim()
-        if (text.isEmpty() || _ui.value.sending) return
+        val s = _ui.value
+        val text = s.input.trim()
+        if (text.isEmpty() || s.sending) return
+        val parentId = s.replyTo?.let { replyParentId(it, s.comments) }
         viewModelScope.launch {
-            _ui.update { it.copy(sending = true, error = null) }
+            _ui.update { it.copy(sending = true, actionError = null) }
             try {
-                repo.addComment(experienceId, uid, text)
-                _ui.update { it.copy(input = "", sending = false) }
-                load()
+                repo.addComment(experienceId, uid, text, parentId)
+                _ui.update { it.copy(input = "", replyTo = null, sending = false) }
+                // The newest page now holds the new comment; older pages already loaded stay.
+                val page = repo.commentsPage(experienceId)
+                _ui.update { it.copy(comments = mergeComments(it.comments, page.items)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(sending = false, error = actionErrorFor(e)) }
+                ErrorReason.record("comments.send", e)
+                _ui.update { it.copy(sending = false, actionError = actionErrorFor(e)) }
+            }
+        }
+    }
+
+    fun startEdit(c: Comment) {
+        if (c.userId != uid) return
+        _ui.update { it.copy(editingId = c.id, editText = c.text, replyTo = null, actionError = null) }
+    }
+
+    fun setEditText(t: String) = _ui.update { it.copy(editText = t.take(MAX_COMMENT_TEXT)) }
+
+    fun cancelEdit() = _ui.update { it.copy(editingId = null, editText = "") }
+
+    fun saveEdit() {
+        val s = _ui.value
+        val id = s.editingId ?: return
+        val original = s.comments.firstOrNull { it.id == id } ?: return
+        if (original.userId != uid || s.saving) return
+        val text = editedCommentText(original.text, s.editText)
+        if (text == null) { // empty, too long, or unchanged: nothing to save, so only an unchanged edit just closes
+            if (s.editText.trim() == original.text.trim()) cancelEdit()
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(saving = true, actionError = null) }
+            try {
+                repo.updateCommentText(id, text)
+                _ui.update { u -> u.copy(comments = u.comments.map { c -> if (c.id == id) c.copy(text = text) else c }, editingId = null, editText = "", saving = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("comments.edit", e)
+                _ui.update { it.copy(saving = false, actionError = actionErrorFor(e)) }
             }
         }
     }
@@ -126,11 +259,12 @@ class CommentsViewModel(
         viewModelScope.launch {
             try {
                 repo.deleteComment(c.id)
-                _ui.update { s -> s.copy(comments = s.comments - c) }
+                _ui.update { s -> s.copy(comments = s.comments - c, replyTo = if (s.replyTo?.id == c.id) null else s.replyTo) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _ui.update { it.copy(error = R.string.err_action) }
+                ErrorReason.record("comments.delete", e)
+                _ui.update { it.copy(actionError = actionErrorFor(e)) }
             }
         }
     }

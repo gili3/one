@@ -10,6 +10,7 @@ import app.jarrabt.data.ProfilePhoto
 import app.jarrabt.data.ProfileRepository
 import app.jarrabt.data.ProfileStats
 import app.jarrabt.data.profilePhotos
+import app.jarrabt.data.rejectedCount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,8 @@ data class ProfileUi(
     /** Null until the first successful load, so the page shows «–» rather than a false zero. */
     val stats: ProfileStats? = null,
     val photos: List<ProfilePhoto> = emptyList(),
+    /** Rejected experiences among the latest loaded: a hint that «تجاربي» has something to read (not a total). */
+    val rejected: Int = 0,
     val avatarBusy: Boolean = false,
     @StringRes val avatarError: Int? = null,
 )
@@ -48,12 +51,14 @@ class ProfileViewModel(
                     val stats = async { repo.stats(uid) }
                     val recent = async { repo.recentExperiences(uid) }
                     val s = stats.await()
-                    val photos = profilePhotos(recent.await())
-                    _ui.update { it.copy(loading = false, stats = s, photos = photos) }
+                    val list = recent.await()
+                    val photos = profilePhotos(list)
+                    _ui.update { it.copy(loading = false, stats = s, photos = photos, rejected = rejectedCount(list)) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("profile.load", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }

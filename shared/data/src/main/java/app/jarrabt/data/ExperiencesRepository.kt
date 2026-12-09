@@ -104,12 +104,19 @@ class ExperiencesRepository(
         newVideoThumbs: List<ByteArray?> = emptyList(),
         uploadKey: String = UUID.randomUUID().toString().replace("-", ""),
         sessions: UploadSessions? = null,
+        /** Batch 4: called with (bytes confirmed, bytes in total) of the new photos as they upload; a photo an earlier attempt already uploaded counts as done. */
+        onProgress: ((done: Long, total: Long) -> Unit)? = null,
     ) {
         val ref = col.document("${place.id}_$uid")
         val existing = ref.get().await()
+        val progress = onProgress?.let { UploadProgress(newImages.sumOf { it.size.toLong() }, it) }
         val uploaded = newImages.mapIndexed { i, bytes ->
-            uploadOnce(uploadRef(uid, ref.id, uploadFileName(uploadKey, 'p', i))) { r ->
-                r.putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()).await()
+            val size = bytes.size.toLong()
+            uploadOnce(uploadRef(uid, ref.id, uploadFileName(uploadKey, 'p', i)), onSkipped = { progress?.set("p$i", size) }) { r ->
+                val task = r.putBytes(bytes, StorageMetadata.Builder().setContentType("image/jpeg").build())
+                task.addOnProgressListener { t -> progress?.set("p$i", t.bytesTransferred) }
+                task.await()
+                progress?.set("p$i", size)
             }
         }
         val photos = input.keptPhotos + uploaded
@@ -207,13 +214,13 @@ class ExperiencesRepository(
     }
 
     /** Uploads with [put] unless the object already exists (storage.rules refuse overwriting), then returns its download URL. */
-    private suspend fun uploadOnce(r: StorageReference, put: suspend (StorageReference) -> Unit): String {
+    private suspend fun uploadOnce(r: StorageReference, onSkipped: () -> Unit = {}, put: suspend (StorageReference) -> Unit): String {
         val exists = try {
             r.metadata.await(); true
         } catch (e: StorageException) {
             if (e.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) false else throw e
         }
-        if (!exists) put(r)
+        if (!exists) put(r) else onSkipped()
         return r.downloadUrl.await().toString()
     }
 

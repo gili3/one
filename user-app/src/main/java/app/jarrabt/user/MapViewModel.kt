@@ -97,6 +97,7 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("map.meta", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }
@@ -164,6 +165,7 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            ErrorReason.record("map.places", e)
             _ui.update { it.copy(loading = false, error = R.string.err_load) }
         }
     }
@@ -179,6 +181,7 @@ class MapViewModel(private val repo: PlacesRepository, private val expRepo: Expe
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("map.nearby", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }

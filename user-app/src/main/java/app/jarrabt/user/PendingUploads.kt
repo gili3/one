@@ -26,7 +26,9 @@ import app.jarrabt.data.ExperienceInput
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.ImageUtils
 import app.jarrabt.data.PlacesRepository
+import app.jarrabt.data.ProgressThrottle
 import app.jarrabt.data.UploadSessions
+import app.jarrabt.data.progressPercent
 import app.jarrabt.data.shouldRetryUpload
 import app.jarrabt.data.uploadKeyFor
 import app.jarrabt.data.uploadWorkName
@@ -116,6 +118,28 @@ object PendingUploads {
 
     internal fun inputKey() = KEY_DIR
 
+    /** Progress data key: which stage the running upload is in (one of the STAGE_* values). */
+    const val KEY_STAGE = "stage"
+    const val STAGE_PREPARE = "prepare"
+    const val STAGE_UPLOAD = "upload"
+
+    /** Progress data keys (batch 4): bytes of the new photos confirmed by the server so far, and in total. Absent while nothing is being uploaded. */
+    const val KEY_BYTES_DONE = "bytesDone"
+    const val KEY_BYTES_TOTAL = "bytesTotal"
+
+    /** Output data key of a failed job: a short technical reason the form shows, so a failure is never a mystery. */
+    const val KEY_ERROR = "error"
+
+    /** e.g. `storage code -13021 http 403: User does not have permission…`: error kind, server code and message, cut to 200 characters. */
+    fun describeError(e: Throwable): String {
+        val kind = when (e) {
+            is com.google.firebase.storage.StorageException -> "storage code ${e.errorCode} http ${e.httpResultCode}"
+            is com.google.firebase.firestore.FirebaseFirestoreException -> "firestore ${e.code}"
+            else -> e.javaClass.simpleName
+        }
+        return "$kind: ${e.message.orEmpty()}".replace('\n', ' ').take(200)
+    }
+
     /** T05: resumable-upload session URIs kept as tiny files inside the job folder, so they survive a process restart. */
     internal class FileSessions(private val dir: File) : UploadSessions {
         private fun file(name: String) = File(dir, "$name.session")
@@ -156,6 +180,7 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
         // T02: the job folder name is stable across retries, so the remote file names are too (a retry reuses what was uploaded).
         val uploadKey = uploadKeyFor(dir.name)
         val repo = ExperiencesRepository()
+        setProgressSafe(PendingUploads.STAGE_PREPARE)
         var place: app.jarrabt.data.Place? = null // for the failure notification only
         return try {
             place = PlacesRepository().place(spec.placeId) ?: run { dir.deleteRecursively(); notifyFailed(null); return Result.failure() }
@@ -164,11 +189,15 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
             val videos = spec.videoFiles.map { VideoCompressor.prepare(applicationContext, it) }
             // T21: the poster comes from the file that is uploaded; no frame means no poster, never a failed post.
             val thumbs = spec.videoFiles.mapIndexed { i, original -> VideoThumbnail.prepare(original, videos[i]) }
+            setProgressSafe(PendingUploads.STAGE_UPLOAD)
+            val throttle = ProgressThrottle()
             repo.save(
                 spec.uid, place, spec.input, images, videos.map { it.toUri() },
                 newVideoThumbs = thumbs, uploadKey = uploadKey, sessions = PendingUploads.FileSessions(dir),
+                onProgress = { done, total -> publishBytes(throttle, done, total) },
             )
             dir.deleteRecursively()
+            Analytics.log(AnalyticsEvent.UPLOAD_OK, mapOf("attempts" to (runAttemptCount + 1)))
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -180,9 +209,35 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
                 repo.discardUploads(spec.uid, spec.placeId, uploadKey, spec.photoFiles.size, spec.videoFiles.size)
                 dir.deleteRecursively()
                 notifyFailed(place?.name)
-                Result.failure()
+                Analytics.log(AnalyticsEvent.UPLOAD_FAILED, mapOf("kind" to uploadErrorKind(e), "attempts" to (runAttemptCount + 1)))
+                Result.failure(workDataOf(PendingUploads.KEY_ERROR to PendingUploads.describeError(e)))
             }
         }
+    }
+
+    private suspend fun setProgressSafe(stage: String) {
+        try {
+            setProgress(workDataOf(PendingUploads.KEY_STAGE to stage))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // progress is cosmetic: never fail an upload over it
+        }
+    }
+
+    /** Batch 4: real progress. The form reads the bytes from the work's progress data; the notification shows the same percentage. Cosmetic: a failure here never fails the upload. */
+    private fun publishBytes(throttle: ProgressThrottle, done: Long, total: Long) {
+        val pct = progressPercent(done, total)
+        if (!throttle.shouldPublish(pct, System.currentTimeMillis())) return
+        runCatching {
+            setProgressAsync(
+                workDataOf(
+                    PendingUploads.KEY_STAGE to PendingUploads.STAGE_UPLOAD,
+                    PendingUploads.KEY_BYTES_DONE to done, PendingUploads.KEY_BYTES_TOTAL to total,
+                ),
+            )
+        }
+        runCatching { applicationContext.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, foregroundInfo(pct).notification) }
     }
 
     /** T17: tells the person the upload is gone for good (the staged copy is deleted), so they can submit again. Silent without the notification permission. */
@@ -215,7 +270,7 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo()
 
-    private fun foregroundInfo(): ForegroundInfo {
+    private fun foregroundInfo(percent: Int? = null): ForegroundInfo {
         val ctx = applicationContext
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, ctx.getString(R.string.upload_channel_name), NotificationManager.IMPORTANCE_LOW),
@@ -226,7 +281,7 @@ class ExperienceUploadWorker(context: Context, params: WorkerParameters) : Corou
             .setContentText(ctx.getString(R.string.upload_notification_text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setProgress(0, 0, true)
+            .apply { if (percent != null) setProgress(100, percent, false) else setProgress(0, 0, true) }
             .build()
         return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }

@@ -14,12 +14,14 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Person
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,30 @@ import app.jarrabt.data.ShareTarget
 
 @Composable
 fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarget? = null, onLinkConsumed: () -> Unit = {}) {
+    // Batch 6: an author's profile is an overlay above whatever is open (place, ratings...), so closing it returns exactly there.
+    // Opening a place from it goes through the same path as a shared link, which also closes the screens it covered.
+    var authorOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    var placeFromAuthor by androidx.compose.runtime.remember { mutableStateOf<ShareTarget?>(null) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOpenAuthor provides { id: String -> authorOpen = id }) {
+        Box(Modifier.fillMaxSize()) {
+            UserHomeContent(
+                session = session, authVm = authVm, link = placeFromAuthor ?: link,
+                onLinkConsumed = { if (placeFromAuthor != null) placeFromAuthor = null else onLinkConsumed() },
+            )
+            authorOpen?.let { id ->
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    AuthorProfileScreen(
+                        authorId = id, session = session, onBack = { authorOpen = null },
+                        onOpenPlace = { placeId -> authorOpen = null; placeFromAuthor = ShareTarget(ShareKind.PLACE, placeId) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarget?, onLinkConsumed: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openPlace by rememberSaveable { mutableStateOf<String?>(null) }
     var writeFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -52,11 +78,16 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var suggestOpen by rememberSaveable { mutableStateOf(false) }
     var mineOpen by rememberSaveable { mutableStateOf(false) }
+    // Batch 3: «تجاربي» (the author's experiences). Edit opens the form, a place opens its page; back from either returns here.
+    var myExpOpen by rememberSaveable { mutableStateOf(false) }
     var commentsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var notifsOpen by rememberSaveable { mutableStateOf(false) }
+    val inboxTick by NoticeInbox.changes.collectAsState()
+    val unread = androidx.compose.runtime.remember(inboxTick, session.uid) { if (session.isGuest) 0 else NoticeInbox.unread(appContext, session.uid) }
     // T24: a shared link closes whatever sub-screen is open and shows its place or event. Declared before any early return below.
     androidx.compose.runtime.LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
-        editOpen = false; blockedOpen = false; settingsOpen = false; suggestOpen = false; mineOpen = false
+        editOpen = false; blockedOpen = false; settingsOpen = false; suggestOpen = false; mineOpen = false; notifsOpen = false; myExpOpen = false
         writeFor = null; ratingsFor = null; commentsFor = null
         when (link.kind) {
             ShareKind.PLACE -> { openEvent = null; openPlace = link.id }
@@ -68,11 +99,26 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
         EditProfileScreen(session = session, authVm = authVm, onBack = { editOpen = false })
         return
     }
+    BackHandler(enabled = notifsOpen) { notifsOpen = false }
+    if (notifsOpen) {
+        NotificationsScreen(
+            session = session, onBack = { notifsOpen = false },
+            onOpen = { kind, id ->
+                notifsOpen = false
+                when (kind) {
+                    ShareKind.PLACE -> { openEvent = null; openPlace = id }
+                    ShareKind.EVENT -> { openPlace = null; openEvent = id }
+                }
+            },
+        )
+        return
+    }
     BackHandler(enabled = blockedOpen) { blockedOpen = false }
     if (blockedOpen) {
         BlockedUsersScreen(session = session, onBack = { blockedOpen = false })
         return
     }
+    BackHandler(enabled = myExpOpen) { myExpOpen = false }
     // Place suggestions: the form and the user's own list (the list takes precedence; back from it returns to the form).
     BackHandler(enabled = mineOpen) { mineOpen = false }
     BackHandler(enabled = suggestOpen && !mineOpen) { suggestOpen = false }
@@ -141,6 +187,14 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
         return
     }
 
+    if (myExpOpen && !session.isGuest) {
+        MyExperiencesScreen(
+            session = session, onBack = { myExpOpen = false },
+            onOpenPlace = { openPlace = it }, onEdit = { writeFor = it },
+        )
+        return
+    }
+
     if (settingsOpen && !session.isGuest) {
         SettingsScreen(
             session = session, authVm = authVm, onBack = { settingsOpen = false },
@@ -156,9 +210,11 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it })
+                0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it },
+                    onNotifications = if (session.isGuest) null else ({ notifsOpen = true }), unread = unread)
                 1 -> SearchScreen(
                     onOpen = { openPlace = it }, onOpenEvent = { openEvent = it },
+                    historyOwner = session.uid,
                     onSuggest = if (session.isGuest) null else ({ suggestOpen = true }),
                 )
                 2 -> MapScreen(onOpen = { openPlace = it })
@@ -166,7 +222,7 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
                 else -> ProfileScreen(
                     session = session, authVm = authVm,
                     onEdit = { editOpen = true }, onSettings = { settingsOpen = true },
-                    onOpenPlace = { openPlace = it },
+                    onOpenPlace = { openPlace = it }, onMyExperiences = { myExpOpen = true },
                 )
             }
         }

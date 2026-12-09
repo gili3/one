@@ -48,7 +48,7 @@ fun MySuggestionsScreen(session: AuthState.SignedIn, onBack: () -> Unit, onSugge
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
                         ui.loading -> CircularProgressIndicator()
-                        ui.error != null -> Text(stringResource(ui.error!!), color = MaterialTheme.colorScheme.error)
+                        ui.error != null -> LoadErrorText("suggest.mine", ui.error!!)
                         ui.items.isEmpty() -> {
                             Text(stringResource(R.string.sug_mine_empty))
                             Button(onClick = onSuggest) { Text(stringResource(R.string.sug_entry)) }

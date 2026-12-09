@@ -98,6 +98,7 @@ class SearchViewModel(private val repo: PlacesRepository, private val eventsRepo
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("search.meta", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }
@@ -125,6 +126,7 @@ class SearchViewModel(private val repo: PlacesRepository, private val eventsRepo
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    ErrorReason.record("search.city", e)
                     places = emptyList()
                     _ui.update { it.copy(loading = false, error = R.string.err_load) }
                 }
@@ -142,6 +144,7 @@ class SearchViewModel(private val repo: PlacesRepository, private val eventsRepo
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            ErrorReason.record("search.events", e)
             allEvents = emptyList()
             _ui.update { it.copy(eventsLoading = false, eventsFailed = true) }
         }

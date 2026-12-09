@@ -22,6 +22,11 @@ export function likeExperiencesToRecount(before: Doc, after: Doc): string[] {
   return experienceIdsOf(before, after);
 }
 
+/** Batch 6: experience ids whose «مفيد» count may change (same shape as a like: created or deleted, never edited). */
+export function helpfulExperiencesToRecount(before: Doc, after: Doc): string[] {
+  return experienceIdsOf(before, after);
+}
+
 function experienceIdsOf(before: Doc, after: Doc): string[] {
   const ids = new Set<string>();
   if (typeof before?.experienceId === 'string' && before.experienceId) ids.add(before.experienceId);

@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) link = linkOf(intent)
         setContent {
             JarrabtTheme {
+              WelcomeGate {
                 AuthGate(appName = stringResource(R.string.app_name), requireAdmin = false) { session, vm ->
                     AccountScope(session.uid) {
                         UpdateGate {
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+              }
             }
         }
     }

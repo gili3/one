@@ -240,6 +240,13 @@ service cloud.firestore {
         && (!('tags' in d) || (d.tags is list && d.tags.size() <= 5))
         && (!('workingHours' in d) || (d.workingHours is string && d.workingHours.size() <= 400))
         && (!('schedule' in d) || (d.schedule is map && d.schedule.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7'])))
+        // Batch 7 extras (mirrors PlaceExtras.kt): all optional, absent when not set.
+        && (!('website' in d) || (d.website is string && d.website.size() <= 200 && d.website.matches('^https?://[^ ]+$')))
+        && (!('instagram' in d) || (d.instagram is string && d.instagram.matches('^[A-Za-z0-9._]{1,30}$')))
+        && (!('facebook' in d) || (d.facebook is string && d.facebook.matches('^[A-Za-z0-9.-]{5,50}$')))
+        && (!('priceLevel' in d) || (d.priceLevel is int && d.priceLevel >= 1 && d.priceLevel <= 3))
+        && (!('amenities' in d) || (d.amenities is list && d.amenities.size() <= 8
+              && d.amenities.hasOnly(['wifi', 'parking', 'family', 'outdoor', 'ac', 'card_payment', 'delivery', 'wheelchair'])))
         && d.status in ['active', 'archived', 'draft']
         && d.lastModifiedBy == request.auth.uid
         && d.updatedAt == request.time;
@@ -252,6 +259,7 @@ service cloud.firestore {
                                                'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.keys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
                                                 'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'schedule', 'tags', 'status', 'featured',
+                                                'website', 'instagram', 'facebook', 'priceLevel', 'amenities',
                                                 'ratingAvg', 'ratingCount', 'ratingDist', 'createdAt', 'updatedAt', 'lastModifiedBy'])
         && request.resource.data.ratingAvg == 0 && request.resource.data.ratingCount == 0
         && request.resource.data.ratingDist == {'1': 0, '2': 0, '3': 0, '4': 0, '5': 0}
@@ -262,6 +270,7 @@ service cloud.firestore {
       allow update: if hasPerm('places.write')
         && changedKeys().hasOnly(['name', 'categoryId', 'cityId', 'areaId', 'description', 'address', 'lat', 'lng',
                                   'nameLower', 'geohash', 'photos', 'logoUrl', 'coverUrl', 'phone', 'workingHours', 'schedule', 'tags', 'status', 'featured',
+                                  'website', 'instagram', 'facebook', 'priceLevel', 'amenities',
                                   'updatedAt', 'lastModifiedBy'])
         && validPlaceBody(request.resource.data);
       // B-03: no client deletion. A place is retired by archiving; a mistaken one is deleted by the `deletePlace` function,
@@ -340,8 +349,11 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && get(/databases/$(database)/documents/experiences/$(request.resource.data.experienceId)).data.status == 'approved'
         && !blockedEitherWay(request.auth.uid, experienceAuthor(request.resource.data.experienceId))
-        && (!(request.resource.data.get('parentId', null) is string)
-            || !blockedEitherWay(request.auth.uid, commentAuthor(request.resource.data.parentId)))
+        && (!('parentId' in request.resource.data)
+            || (request.resource.data.parentId is string && request.resource.data.parentId.size() <= 128
+                // a reply answers a comment of the same experience (the get() also fails when the parent does not exist)
+                && get(/databases/$(database)/documents/comments/$(request.resource.data.parentId)).data.experienceId == request.resource.data.experienceId
+                && !blockedEitherWay(request.auth.uid, commentAuthor(request.resource.data.parentId))))
         && limitBumped(request.auth.uid, 'comments', commentId);
       allow update: if (verified() && canWrite() && resource.data.userId == request.auth.uid
           && changedKeys().hasOnly(['text'])
@@ -371,6 +383,22 @@ service cloud.firestore {
         && !blockedEitherWay(request.auth.uid, experienceAuthor(request.resource.data.experienceId))
         && limitBumped(request.auth.uid, 'likes', likeId);
       allow delete: if signedIn() && likeId.matches('.+_' + request.auth.uid);
+    }
+
+    // ---------- helpful (batch 6: «مفيد») ----------
+    // Same shape and checks as likes (id = {experienceId}_{uid}, block both ways, readable only under your own id). It shares the 60 / 10 min
+    // counter of likes (kind 'likes'): one bump covers one created document, whichever of the two it is. `experiences.helpfulCount` is
+    // written by the onHelpfulWritten function only.
+    match /helpful/{helpfulId} {
+      allow read: if signedIn() && helpfulId.matches('.+_' + request.auth.uid);
+      allow create: if verified() && canWrite()
+        && request.resource.data.keys().hasOnly(['experienceId', 'userId', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && helpfulId == request.resource.data.experienceId + '_' + request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && !blockedEitherWay(request.auth.uid, experienceAuthor(request.resource.data.experienceId))
+        && limitBumped(request.auth.uid, 'likes', helpfulId);
+      allow delete: if signedIn() && helpfulId.matches('.+_' + request.auth.uid);
     }
 
     // ---------- reports ----------

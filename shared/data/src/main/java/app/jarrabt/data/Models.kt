@@ -39,6 +39,14 @@ data class Place(
     val saveCount: Long = 0L,
     /** Structured weekly hours set by staff (design page 5); null for older places that only have [workingHours] text. */
     val schedule: WeeklySchedule? = null,
+    /** Staff-entered contact and facts (batch 7); blank / 0 / empty when not set. See PlaceExtras.kt. */
+    val website: String = "",
+    val instagram: String = "",
+    val facebook: String = "",
+    /** 0 = not specified, 1..[PLACE_PRICE_MAX] = cheap..expensive. */
+    val priceLevel: Int = 0,
+    /** Keys from [PLACE_AMENITY_KEYS]. */
+    val amenities: List<String> = emptyList(),
     /** Version of the document when it was read (Firestore `updatedAt`, 0 when absent). Manage sends it back so a save over someone else's newer edit is caught. */
     val updatedAtSeconds: Long = 0L,
     val updatedAtNanos: Int = 0,
@@ -80,6 +88,11 @@ fun DocumentSnapshot.toPlace(): Place? {
         tags = (get("tags") as? List<*>)?.filterIsInstance<String>().orEmpty(),
         saveCount = getLong("saveCount") ?: 0L,
         schedule = parseSchedule(get("schedule")),
+        website = getString("website").orEmpty(),
+        instagram = getString("instagram").orEmpty(),
+        facebook = getString("facebook").orEmpty(),
+        priceLevel = sanitizePriceLevel((getLong("priceLevel") ?: 0L).coerceIn(0L, 100L).toInt()),
+        amenities = sanitizeAmenities((get("amenities") as? List<*>)?.filterIsInstance<String>().orEmpty()),
         updatedAtSeconds = getTimestamp("updatedAt")?.seconds ?: 0L,
         updatedAtNanos = getTimestamp("updatedAt")?.nanoseconds ?: 0,
     )

@@ -56,7 +56,10 @@ import app.jarrabt.data.MAX_PLACE_TAGS
 import app.jarrabt.data.PlaceDraft
 import app.jarrabt.data.decodeSchedule
 import app.jarrabt.data.encode
+import app.jarrabt.data.PLACE_AMENITY_KEYS
+import app.jarrabt.data.PLACE_PRICE_MAX
 import app.jarrabt.data.formatPlaceTags
+import app.jarrabt.data.sanitizeAmenities
 import app.jarrabt.data.parsePlaceTags
 import app.jarrabt.data.Taxon
 import app.jarrabt.maps.LocationPickerField
@@ -157,6 +160,11 @@ fun PlaceFormScreen(
     val schedule = remember(scheduleCode) { decodeSchedule(scheduleCode) }
     var hours by rememberSaveable { mutableStateOf(initial?.workingHours.orEmpty()) }
     var tagsText by rememberSaveable { mutableStateOf(formatPlaceTags(initial?.tags.orEmpty())) }
+    var website by rememberSaveable { mutableStateOf(initial?.website.orEmpty()) }
+    var instagram by rememberSaveable { mutableStateOf(initial?.instagram.orEmpty()) }
+    var facebook by rememberSaveable { mutableStateOf(initial?.facebook.orEmpty()) }
+    var priceLevel by rememberSaveable { mutableStateOf(initial?.priceLevel ?: 0) }
+    var amenities by rememberSaveable { mutableStateOf(initial?.amenities.orEmpty().joinToString(",")) }
     // Location comes from the map picker. A stored (0, 0) means "never set" (the model's default), not a real place.
     val hasInitialLocation = initial != null && !(initial.lat == 0.0 && initial.lng == 0.0)
     var lat by rememberSaveable { mutableStateOf<Double?>(if (hasInitialLocation) initial?.lat else null) }
@@ -253,6 +261,29 @@ fun PlaceFormScreen(
             supportingText = { Text(stringResource(R.string.f_tags_hint, MAX_PLACE_TAGS)) },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(
+            website, { website = it }, label = { Text(stringResource(R.string.f_website)) }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(instagram, { instagram = it }, label = { Text(stringResource(R.string.f_instagram)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(facebook, { facebook = it }, label = { Text(stringResource(R.string.f_facebook)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.f_price))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..PLACE_PRICE_MAX).forEach { level ->
+                FilterChip(selected = priceLevel == level, onClick = { priceLevel = level }, label = { Text(stringResource(priceLabelRes(level))) })
+            }
+        }
+        Text(stringResource(R.string.f_amenities))
+        val amenitySet = remember(amenities) { amenities.split(',').filter { it.isNotEmpty() }.toSet() }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PLACE_AMENITY_KEYS.forEach { key ->
+                FilterChip(
+                    selected = key in amenitySet,
+                    onClick = { amenities = sanitizeAmenities(if (key in amenitySet) amenitySet - key else amenitySet + key).joinToString(",") },
+                    label = { Text(stringResource(amenityLabelRes(key))) },
+                )
+            }
+        }
         LocationPickerField(
             lat = lat, lng = lng, modifier = Modifier.fillMaxWidth(),
             onPick = { la, lo -> lat = la; lng = lo },
@@ -324,6 +355,8 @@ fun PlaceFormScreen(
                     lng = lng ?: Double.NaN,
                     status = status, featured = featured, keptPhotos = kept,
                     logoUrl = logoUrl, coverUrl = coverUrl, tags = parsePlaceTags(tagsText),
+                    website = website, instagram = instagram, facebook = facebook, priceLevel = priceLevel,
+                    amenities = sanitizeAmenities(amenitySet),
                     expectedUpdatedAtSeconds = baseSeconds, expectedUpdatedAtNanos = baseNanos,
                 )
                 onSave(draft, picked, newLogo, newCover)

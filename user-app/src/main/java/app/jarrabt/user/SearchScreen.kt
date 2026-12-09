@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,6 +70,8 @@ import app.jarrabt.core.designsystem.BrandChip
 import app.jarrabt.data.OpenStatus
 import app.jarrabt.data.SearchHit
 import app.jarrabt.data.SearchSort
+import app.jarrabt.data.addToSearchHistory
+import app.jarrabt.data.removeFromSearchHistory
 import app.jarrabt.data.formatClock
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -81,6 +84,8 @@ import app.jarrabt.data.zoneForCity
 @Composable
 fun SearchScreen(
     onOpen: (String) -> Unit, onOpenEvent: (String) -> Unit,
+    /** Batch 5: account whose recent searches are kept on this device; blank turns the history off. */
+    historyOwner: String = "",
     /** Opens the "suggest a place" form; null for guests (they cannot write). */
     onSuggest: (() -> Unit)? = null,
     vm: SearchViewModel = viewModel(),
@@ -89,6 +94,18 @@ fun SearchScreen(
     val focus = LocalFocusManager.current
     val resources = LocalContext.current.resources
     val location = rememberLocationRequester(onLocation = vm::setLocation, onFailed = vm::locationUnavailable)
+
+    // Batch 5: recent searches. A query is remembered when the keyboard's search key is pressed or a result is opened with it typed.
+    val appContext = LocalContext.current.applicationContext
+    val historyStore = remember(historyOwner) { if (historyOwner.isBlank()) null else SearchHistoryStore(appContext, historyOwner) }
+    var history by remember(historyStore) { mutableStateOf(historyStore?.load().orEmpty()) }
+    fun commitHistory(next: List<String>) { if (next != history) { history = next; historyStore?.save(next) } }
+    fun recordSearch(q: String) {
+        if (q.trim().length >= 2) Analytics.log(AnalyticsEvent.SEARCH, mapOf("length_bucket" to searchLengthBucket(q)))
+        commitHistory(addToSearchHistory(history, q))
+    }
+    val openPlaceRecorded: (String) -> Unit = { id -> recordSearch(ui.query); onOpen(id) }
+    val openEventRecorded: (String) -> Unit = { id -> recordSearch(ui.query); onOpenEvent(id) }
 
     LaunchedEffect(Unit) {
         vm.refreshIfStale()
@@ -131,7 +148,7 @@ fun SearchScreen(
                         }
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    keyboardActions = KeyboardActions(onSearch = { recordSearch(ui.query); focus.clearFocus() }),
                 )
                 if (showFilterButton) {
                     FilterButton(count = ui.activeFilterCount, onClick = { sheetOpen = true })
@@ -167,12 +184,15 @@ fun SearchScreen(
                 placesScope && ui.error != null ->
                     item(key = "error") {
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                            LoadErrorText("search.city", textAlign = TextAlign.Center)
                             Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                         }
                     }
 
                 else -> {
+                    if (placesScope && ui.query.isBlank() && history.isNotEmpty()) item(key = "recent_searches") {
+                        RecentSearches(history, onPick = vm::setQuery, onRemove = { commitHistory(removeFromSearchHistory(history, it)) }, onClear = { commitHistory(emptyList()) })
+                    }
                     if (ui.locationFailed) item(key = "location_failed") {
                         Text(stringResource(R.string.search_location_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
@@ -192,16 +212,16 @@ fun SearchScreen(
                         if (mixed && ui.hits.isNotEmpty()) item(key = "places_header") {
                             Text(stringResource(R.string.search_places_header), style = MaterialTheme.typography.titleSmall)
                         }
-                        items(ui.hits, key = { "p_" + it.place.id }) { hit -> SearchPlaceRow(hit, onClick = { onOpen(hit.place.id) }) }
+                        items(ui.hits, key = { "p_" + it.place.id }) { hit -> SearchPlaceRow(hit, onClick = { openPlaceRecorded(hit.place.id) }) }
 
                         if (mixed) item(key = "events_header") {
                             Text(stringResource(R.string.search_events_header), style = MaterialTheme.typography.titleSmall)
                         }
-                        items(ui.events, key = { "e_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
+                        items(ui.events, key = { "e_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { openEventRecorded(event.id) }) }
 
                         if (ui.showsEventsSection && ui.eventsFailed) item(key = "events_failed") {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                                LoadErrorText("search.events", textAlign = TextAlign.Center)
                                 OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
                             }
                         }
@@ -301,6 +321,33 @@ private fun FilterGroup(title: String, chips: @Composable () -> Unit) {
 private fun CenteredMessage(text: String) {
     Text(text, modifier = Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
 }
+
+/** Batch 5: the last searches (newest first) while the field is empty: tap one to search it again, × removes it, «مسح السجل» clears all. */
+@Composable
+private fun RecentSearches(history: List<String>, onPick: (String) -> Unit, onRemove: (String) -> Unit, onClear: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.search_recent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            androidx.compose.material3.TextButton(onClick = onClear) { Text(stringResource(R.string.search_recent_clear)) }
+        }
+        history.forEach { q ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp).clickable { onPick(q) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Outlined.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(q, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { onRemove(q) }) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_recent_remove, q))
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.clickable(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 
 /** Slim pill chip from the design for the filter strips. */
 @Composable

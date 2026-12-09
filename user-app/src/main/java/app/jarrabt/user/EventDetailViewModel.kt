@@ -68,6 +68,7 @@ class EventDetailViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("event.load", e)
                 _ui.update { it.copy(loading = false, failed = true) }
             }
         }

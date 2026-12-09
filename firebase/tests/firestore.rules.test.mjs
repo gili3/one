@@ -39,8 +39,8 @@ const as = (uid, claims = {}) => { const f = env.authenticatedContext(uid, { ema
 async function put(db, path, data) {
   const [col, id] = path.split('/');
   const uid = uids.get(db);
-  if (!['comments', 'likes', 'reports'].includes(col) || !uid) return setDoc(doc(db, path), data);
-  const limitPath = `users/${uid}/limits/${col}`;
+  if (!['comments', 'likes', 'helpful', 'reports'].includes(col) || !uid) return setDoc(doc(db, path), data);
+  const limitPath = `users/${uid}/limits/${col === 'helpful' ? 'likes' : col}`; // «مفيد» shares the likes counter (batch 6)
   let prev;
   await env.withSecurityRulesDisabled(async (ctx) => { const s = await getDoc(doc(ctx.firestore(), limitPath)); prev = s.exists() ? s.data() : undefined; });
   const b = writeBatch(db);
@@ -107,6 +107,32 @@ test('place schedule: staff can update it and delete it again; users cannot', as
   await assertSucceeds(updateDoc(doc(db, 'places/p1'), { schedule: SCHEDULE(), workingHours: 'يومياً 9 ص–11 م', ...meta }));
   await assertSucceeds(updateDoc(doc(db, 'places/p1'), { schedule: deleteField(), workingHours: '', ...meta }));
   await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { schedule: SCHEDULE(), updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
+});
+test('place extras (batch 7): valid values pass, malformed ones fail, absent is fine', async () => {
+  const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  const db = staff(['places.write']);
+  await assertSucceeds(setDoc(doc(db, 'places/x1'), {
+    ...base, website: 'https://example.com/a', instagram: 'my.place_1', facebook: 'MyPlace.sd', priceLevel: 2, amenities: ['wifi', 'parking'],
+  }));
+  await assertFails(setDoc(doc(db, 'places/x2'), { ...base, website: 'javascript:alert(1)' }));
+  await assertFails(setDoc(doc(db, 'places/x3'), { ...base, website: 'https://exa mple.com' }));
+  await assertFails(setDoc(doc(db, 'places/x4'), { ...base, website: 'https://example.com/' + 'a'.repeat(200) }));
+  await assertFails(setDoc(doc(db, 'places/x5'), { ...base, instagram: '@my.place' }));
+  await assertFails(setDoc(doc(db, 'places/x6'), { ...base, facebook: 'abc' }));
+  await assertFails(setDoc(doc(db, 'places/x7'), { ...base, priceLevel: 0 }));
+  await assertFails(setDoc(doc(db, 'places/x8'), { ...base, priceLevel: 4 }));
+  await assertFails(setDoc(doc(db, 'places/x9'), { ...base, priceLevel: 2.5 }));
+  await assertFails(setDoc(doc(db, 'places/x10'), { ...base, amenities: ['wifi', 'pool'] }));
+  await assertFails(setDoc(doc(db, 'places/x11'), { ...base, amenities: 'wifi' }));
+  await assertFails(setDoc(doc(as('u1'), 'places/x12'), { ...base, lastModifiedBy: 'u1', website: 'https://example.com' }));
+});
+test('place extras: staff can update and clear them; users cannot', async () => {
+  const meta = { updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
+  const db = staff(['places.write']);
+  await assertSucceeds(updateDoc(doc(db, 'places/p1'), { website: 'https://example.com', priceLevel: 3, amenities: ['family'], ...meta }));
+  await assertSucceeds(updateDoc(doc(db, 'places/p1'), { website: deleteField(), priceLevel: deleteField(), amenities: deleteField(), ...meta }));
+  await assertFails(updateDoc(doc(db, 'places/p1'), { priceLevel: 9, ...meta }));
+  await assertFails(updateDoc(doc(as('u1'), 'places/p1'), { website: 'https://example.com', updatedAt: serverTimestamp(), lastModifiedBy: 'u1' }));
 });
 test('staff without permission cannot write places', async () => {
   const base = { ...PLACE, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), lastModifiedBy: 'staff1' };
@@ -247,6 +273,18 @@ test('comments: allowed only on approved experiences, as yourself, visible, veri
   await assertFails(put(as('u1'), 'comments/c6', comment({ text: '' })));
   await assertFails(put(as('u1', { email_verified: false }), 'comments/c7', comment()));
 });
+test('comments: a reply must answer an existing comment of the same experience; the author can edit the text only', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await put(ctx.firestore(), 'comments/root', { experienceId: 'p1_u3', userId: 'u2', userName: 'أحمد', text: 'x', status: 'visible' });
+    await put(ctx.firestore(), 'comments/other', { experienceId: 'p1_u4', userId: 'u2', userName: 'أحمد', text: 'x', status: 'visible' });
+  });
+  await assertSucceeds(put(as('u1'), 'comments/r1', comment({ parentId: 'root' })));
+  await assertFails(put(as('u1'), 'comments/r2', comment({ parentId: 'missing' })));
+  await assertFails(put(as('u1'), 'comments/r3', comment({ parentId: 'other' }))); // another experience
+  await assertFails(put(as('u1'), 'comments/r4', comment({ parentId: 5 })));
+  await assertSucceeds(updateDoc(doc(as('u1'), 'comments/r1'), { text: 'نص معدّل' }));
+  await assertFails(updateDoc(doc(as('u1'), 'comments/r1'), { text: 'نص', parentId: 'other' }));
+});
 test('comments: hidden ones are visible only to the author and moderators; only moderators can hide', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await put(ctx.firestore(), 'comments/h1', { experienceId: 'p1_u3', userId: 'u2', userName: 'أحمد', text: 'x', status: 'hidden' });
@@ -317,6 +355,36 @@ test('likes are readable only under your own id', async () => {
   });
   await assertFails(getDoc(doc(as('u1'), 'likes/p1_u3_u2')));
   await assertSucceeds(getDoc(doc(as('u2'), 'likes/p1_u3_u2')));
+});
+
+test('helpful (batch 6): only own id, only the three fields, readable only under your own id', async () => {
+  const h = (uid, over = {}) => ({ experienceId: 'p1_u3', userId: uid, createdAt: serverTimestamp(), ...over });
+  await assertSucceeds(put(as('u1'), 'helpful/p1_u3_u1', h('u1')));
+  await assertFails(put(as('u1'), 'helpful/p1_u3_u2', h('u2'))); // someone else's id
+  await assertFails(put(as('u2'), 'helpful/p1_u3_u2', h('u2', { extra: 1 }))); // a stray field
+  await assertFails(put(as('u2'), 'helpful/other_u2', h('u2'))); // id does not match the experience
+  await assertFails(getDoc(doc(as('u2'), 'helpful/p1_u3_u1')));
+  await assertSucceeds(getDoc(doc(as('u1'), 'helpful/p1_u3_u1')));
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'helpful/p1_u3_u1')));
+});
+test('helpful (batch 6): a guest, a blocked pair and a write without the counter bump are refused', async () => {
+  const g = env.authenticatedContext('g1', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  await assertFails(setDoc(doc(g, 'helpful/p1_u3_g1'), { experienceId: 'p1_u3', userId: 'g1', createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('u1'), 'helpful/p1_u3_u1'), { experienceId: 'p1_u3', userId: 'u1', createdAt: serverTimestamp() })); // no bump
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'users/u3/blocked/u1'), { userId: 'u1' }); });
+  await assertFails(put(as('u1'), 'helpful/p1_u3_u1', { experienceId: 'p1_u3', userId: 'u1', createdAt: serverTimestamp() }));
+});
+
+test("batch 6 author profile: anyone signed in reads another user's public profile and published experiences, never the unpublished ones", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'users/u3'), { displayName: 'منى', status: 'active', createdAt: Timestamp.now() });
+    await setDoc(doc(ctx.firestore(), 'experiences/p2_u3'), { userId: 'u3', placeId: 'p2', status: 'pending', rating: 3, text: 'قيد المراجعة', photos: [] });
+  });
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u3'))); // profile document
+  await assertSucceeds(getDocs(query(collection(as('u1'), 'experiences'), where('userId', '==', 'u3'), where('status', '==', 'approved'))));
+  await assertSucceeds(getCountFromServer(query(collection(as('u1'), 'experiences'), where('userId', '==', 'u3'), where('status', '==', 'approved'))));
+  await assertFails(getDocs(query(collection(as('u1'), 'experiences'), where('userId', '==', 'u3')))); // would include the pending one
+  await assertFails(getDocs(collection(as('u1'), 'users'))); // no listing of profiles
 });
 
 // ---------- privilege escalation ----------

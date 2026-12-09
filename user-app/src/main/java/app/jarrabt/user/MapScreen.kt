@@ -372,7 +372,7 @@ fun MapScreen(onOpen: (String) -> Unit, vm: MapViewModel = viewModel()) {
             ui.error?.let { err ->
                 MapPanel(shape = MaterialTheme.shapes.medium) {
                     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(err), color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                        Box(Modifier.weight(1f)) { LoadErrorText("map.places", err) }
                         TextButton(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                     }
                 }

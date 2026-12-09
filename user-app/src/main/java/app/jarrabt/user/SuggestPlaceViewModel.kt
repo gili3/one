@@ -84,6 +84,7 @@ class SuggestPlaceViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("suggest.meta", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }
@@ -150,6 +151,7 @@ class MySuggestionsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("suggest.mine", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }

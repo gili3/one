@@ -65,7 +65,7 @@ fun SuggestPlaceScreen(onBack: () -> Unit, onOpenMine: () -> Unit) {
             return@Column
         }
         if (ui.cities.isEmpty() || ui.categories.isEmpty()) {
-            Text(stringResource(ui.error ?: R.string.sug_no_taxonomy), color = MaterialTheme.colorScheme.error)
+            LoadErrorText("suggest.meta", ui.error ?: R.string.sug_no_taxonomy)
             Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
             return@Column
         }

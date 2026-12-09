@@ -81,6 +81,7 @@ fun ProfileScreen(
     onEdit: () -> Unit,
     onSettings: () -> Unit,
     onOpenPlace: (String) -> Unit,
+    onMyExperiences: () -> Unit = {},
 ) {
     if (session.isGuest) {
         AccountScreen(session = session, vm = authVm)
@@ -157,6 +158,8 @@ fun ProfileScreen(
 
                 Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.prof_edit)) }
 
+                MyExperiencesEntry(rejected = ui.rejected, onClick = onMyExperiences)
+
                 Text(
                     stringResource(R.string.prof_photos_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth(),
@@ -164,7 +167,7 @@ fun ProfileScreen(
                 when {
                     ui.loading -> CircularProgressIndicator()
                     ui.error != null -> {
-                        Text(stringResource(ui.error!!), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        LoadErrorText("profile.load", ui.error!!, TextAlign.Center)
                         OutlinedButton(onClick = vm::load) { Text(stringResource(R.string.retry)) }
                     }
                     ui.photos.isEmpty() -> Text(
@@ -215,6 +218,21 @@ private fun StatsCard(items: List<Pair<String, String>>) {
                     Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+        }
+    }
+}
+
+/** Row that opens «تجاربي»; when some of the latest experiences were not published it says so, in the error colour. */
+@Composable
+private fun MyExperiencesEntry(rejected: Int, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.myexp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (rejected > 0) {
+                Text(stringResource(R.string.myexp_attention), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text(stringResource(R.string.myexp_entry_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -36,6 +36,9 @@ test('T15 likes recount the experience of the like that was created or deleted',
   assert.deepEqual(L.likeExperiencesToRecount(undefined, { experienceId: 'x1' }), ['x1']);
   assert.deepEqual(L.likeExperiencesToRecount({ experienceId: 'x1' }, undefined), ['x1']);
   assert.deepEqual(L.likeExperiencesToRecount(undefined, undefined), []);
+  assert.deepEqual(L.helpfulExperiencesToRecount(undefined, { experienceId: 'x1' }), ['x1'], 'batch 6: «مفيد» recounts like a like');
+  assert.deepEqual(L.helpfulExperiencesToRecount({ experienceId: 'x1' }, undefined), ['x1']);
+  assert.deepEqual(L.helpfulExperiencesToRecount(undefined, undefined), []);
 });
 
 test('T15 a save or interest that existed before and after only changed fields: the counter is untouched', () => {

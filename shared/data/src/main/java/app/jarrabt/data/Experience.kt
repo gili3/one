@@ -6,6 +6,13 @@ const val MAX_EXPERIENCE_PHOTOS = 6
 const val MAX_EXPERIENCE_TEXT = 2000
 const val MAX_EXPERIENCE_VIDEOS = 1
 
+/**
+ * Master switch for video in the user app (paused by decision, 2026-12-07): `false` hides picking, previewing and playing videos
+ * everywhere in that app. Nothing is deleted: videos already stored stay on their experiences (an edit keeps them), and the
+ * rules, functions and the moderation screen are unchanged. Set to `true` to bring video back; no data migration is needed.
+ */
+const val VIDEO_ENABLED = false
+
 /** Client-side cap, mirrored by storage.rules (50 MB). Keeps upload time and Storage/egress cost bounded. */
 const val MAX_EXPERIENCE_VIDEO_BYTES = 50L * 1024 * 1024
 
@@ -38,6 +45,8 @@ data class Experience(
     val eventTitle: String = "",
     /** T21: poster image of the video (at most one); empty for videos uploaded before posters existed. */
     val videoThumbs: List<String> = emptyList(),
+    /** Batch 6: how many readers marked it «مفيد» (maintained by the `onHelpfulWritten` function; absent on older documents = 0). */
+    val helpfulCount: Long = 0L,
 )
 
 /** What the author edits; everything else is derived from the place and the signed-in user. */
@@ -83,5 +92,6 @@ fun DocumentSnapshot.toExperience(): Experience? {
         eventId = getString("eventId").orEmpty(),
         eventTitle = getString("eventTitle").orEmpty(),
         videoThumbs = (get("videoThumbs") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+        helpfulCount = getLong("helpfulCount") ?: 0L,
     )
 }

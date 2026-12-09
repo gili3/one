@@ -3,6 +3,8 @@ package app.jarrabt.user
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import app.jarrabt.data.facebookUrl
+import app.jarrabt.data.instagramUrl
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -80,6 +83,12 @@ import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.MAX_EXPERIENCE_PHOTOS
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
 import app.jarrabt.data.MAX_EXPERIENCE_VIDEOS
+import app.jarrabt.data.VIDEO_ENABLED
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.filled.ThumbUp
+import app.jarrabt.data.sortExperiences
+import app.jarrabt.data.ExperienceSort
 import app.jarrabt.data.Place
 import app.jarrabt.data.ShareKind
 import coil3.compose.AsyncImage
@@ -108,6 +117,8 @@ fun PlaceDetailScreen(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(PlaceTab.OVERVIEW) }
+    var sort by rememberSaveable { mutableStateOf(ExperienceSort.NEWEST) }
+    LaunchedEffect(placeId) { Analytics.log(AnalyticsEvent.PLACE_OPEN, mapOf("place_id" to placeId)) }
     LaunchedEffect(placeId) { vm.reloadExperiences() }
     LaunchedEffect(placeId) { vm.refreshSaved() }
     LaunchedEffect(tab) { if (tab == PlaceTab.ACTIVITY) vm.loadEvents() }
@@ -127,7 +138,7 @@ fun PlaceDetailScreen(
             place == null -> item(key = "missing") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextButton(onClick = onBack) { Text(stringResource(R.string.btn_back)) }
-                    Text(stringResource(ui.error ?: R.string.place_not_found), color = MaterialTheme.colorScheme.error)
+                    LoadErrorText("place.load", ui.error ?: R.string.place_not_found)
                     Button(onClick = vm::load, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
                 }
             }
@@ -149,7 +160,7 @@ fun PlaceDetailScreen(
                 when (tab) {
                     PlaceTab.POSTS -> postsItems(
                         ui = ui, session = session, blocked = blocked, onComments = onOpenComments, onAdd = { tab = PlaceTab.RATINGS },
-                        onMore = vm::loadMoreExperiences, onRetry = vm::reloadExperiences,
+                        onMore = vm::loadMoreExperiences, onRetry = vm::reloadExperiences, sort = sort, onSort = { sort = it },
                     )
                     else -> item(key = "tab-${tab.name}") {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -211,6 +222,7 @@ private fun PlaceHeader(place: Place, ui: PlaceDetailUi, onBack: () -> Unit, onT
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (ui.categoryName.isNotBlank()) InfoPill(ui.categoryName)
+            placePriceLabelRes(place.priceLevel)?.let { InfoPill(stringResource(it)) }
             place.tags.forEach { InfoPill(stringResource(R.string.place_tag_fmt, it)) }
         }
         val count = shownSaveCount(place.saveCount, ui.savedWhenLoaded, ui.saved).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -303,6 +315,13 @@ private fun OverviewTab(place: Place, context: android.content.Context) {
         Text(stringResource(R.string.place_hours_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text(place.workingHours)
     }
+    val amenityLabels = place.amenities.mapNotNull { placeAmenityLabelRes(it) }
+    if (amenityLabels.isNotEmpty()) {
+        Text(stringResource(R.string.place_amenities_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            amenityLabels.forEach { InfoPill(stringResource(it)) }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { openDirections(context, place) }, modifier = Modifier.heightIn(min = 48.dp)) {
             IconLabel(Icons.Filled.Directions, stringResource(R.string.btn_open_maps))
@@ -317,6 +336,19 @@ private fun OverviewTab(place: Place, context: android.content.Context) {
             ) { IconLabel(Icons.Outlined.Call, stringResource(R.string.btn_call)) }
         }
     }
+    if (place.website.isNotBlank() || place.instagram.isNotBlank() || place.facebook.isNotBlank()) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (place.website.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, place.website) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.place_link_website))
+            }
+            if (place.instagram.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, instagramUrl(place.instagram)) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.place_link_instagram))
+            }
+            if (place.facebook.isNotBlank()) OutlinedButton(onClick = { openWebLink(context, facebookUrl(place.facebook)) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.place_link_facebook))
+            }
+        }
+    }
     if (place.photos.isNotEmpty()) {
         Text(stringResource(R.string.photos_official), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         PhotoStrip(place.photos, place.name)
@@ -325,14 +357,17 @@ private fun OverviewTab(place: Place, context: android.content.Context) {
 
 @Composable
 private fun PhotoStrip(urls: List<String>, description: String?) {
+    var viewing by remember { mutableStateOf<Int?>(null) }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(urls) { url ->
+        itemsIndexed(urls) { i, url ->
             AsyncImage(
                 model = url, contentDescription = description, contentScale = ContentScale.Crop,
-                modifier = Modifier.width(220.dp).height(160.dp).clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.width(220.dp).height(160.dp).clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = stringResource(R.string.viewer_open)) { viewing = i },
             )
         }
     }
+    viewing?.let { ImageViewerDialog(urls, it) { viewing = null } }
 }
 
 // ------------------------------------------------------------------ النشاط
@@ -345,7 +380,7 @@ private fun ActivityTab(ui: PlaceDetailUi, onOpenEvent: (String) -> Unit, onRetr
         ui.eventsLoading || (!ui.eventsLoaded && !ui.eventsError) ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         ui.eventsError -> {
-            Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+            LoadErrorText("place.events")
             Button(onClick = onRetryEvents, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
         }
         ui.events.isEmpty() -> Text(stringResource(R.string.place_events_none), style = MaterialTheme.typography.bodySmall)
@@ -365,7 +400,7 @@ private fun ActivityTab(ui: PlaceDetailUi, onOpenEvent: (String) -> Unit, onRetr
 /** Approved experiences of this place (text, photos, video, likes, comments), newest first, without blocked authors. */
 private fun LazyListScope.postsItems(
     ui: PlaceDetailUi, session: AuthState.SignedIn, blocked: Set<String>, onComments: (String) -> Unit, onAdd: () -> Unit,
-    onMore: () -> Unit, onRetry: () -> Unit,
+    onMore: () -> Unit, onRetry: () -> Unit, sort: ExperienceSort, onSort: (ExperienceSort) -> Unit,
 ) {
     val rowPadding = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
     if (!session.isGuest && ui.mine == null) {
@@ -373,7 +408,18 @@ private fun LazyListScope.postsItems(
             OutlinedButton(onClick = onAdd, modifier = rowPadding.heightIn(min = 48.dp)) { Text(stringResource(R.string.exp_write)) }
         }
     }
-    items(ui.experiences.filter { it.userId !in blocked }, key = { "exp-" + it.id }) { e ->
+    // Batch 6: ordering of the experiences already loaded (newest / top rated / most helpful).
+    item(key = "posts-sort") {
+        Row(rowPadding, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ExperienceSort.entries.forEach { s ->
+                androidx.compose.material3.FilterChip(
+                    selected = sort == s, onClick = { onSort(s) },
+                    label = { Text(stringResource(when (s) { ExperienceSort.NEWEST -> R.string.sort_newest; ExperienceSort.TOP_RATED -> R.string.sort_top; ExperienceSort.HELPFUL -> R.string.sort_helpful })) },
+                )
+            }
+        }
+    }
+    items(sortExperiences(ui.experiences.filter { it.userId !in blocked }, sort), key = { "exp-" + it.id }) { e ->
         Box(rowPadding) { ExperienceCard(e, session, onComments = { onComments(e.id) }) }
     }
     item(key = "posts-footer") {
@@ -381,7 +427,7 @@ private fun LazyListScope.postsItems(
             when {
                 ui.expLoading -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
                 ui.expError -> {
-                    Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                    LoadErrorText("place.experiences")
                     Button(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.retry)) }
                 }
                 ui.experiences.isEmpty() -> Text(stringResource(R.string.posts_empty), style = MaterialTheme.typography.bodySmall)
@@ -418,6 +464,9 @@ private fun RatingsTab(
                     ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
                 )
+                app.jarrabt.data.visibleRejectReason(mine.status, mine.rejectReason)?.let {
+                    Text(stringResource(R.string.exp_reject_reason, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.exp_edit)) }
             }
         }
@@ -435,9 +484,9 @@ private fun RatingsTab(
 
 @Composable
 private fun RatingComposer(placeId: String, session: AuthState.SignedIn, onSent: () -> Unit) {
-    val vm: ExperienceFormViewModel = viewModel(key = "compose-$placeId") { ExperienceFormViewModel(placeId, session.uid) }
-    val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val vm: ExperienceFormViewModel = viewModel(key = "compose-$placeId") { ExperienceFormViewModel(placeId, session.uid, drafts = ExperienceDrafts(context.applicationContext)) }
+    val ui by vm.ui.collectAsStateWithLifecycle()
     var mediaDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.refreshIfStale(); vm.watchUploads(context) }
@@ -448,6 +497,7 @@ private fun RatingComposer(placeId: String, session: AuthState.SignedIn, onSent:
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.rate_question), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        DraftNotice(ui.draftRestored, onDiscard = vm::discardDraft)
         Stars(ui.rating, size = 36, onChange = vm::setRating, tint = MaterialTheme.colorScheme.primary)
         TagChips(selected = ui.tags, onToggle = vm::toggleTag)
         OutlinedTextField(
@@ -470,15 +520,26 @@ private fun RatingComposer(placeId: String, session: AuthState.SignedIn, onSent:
             }
         }
         OutlinedButton(
-            onClick = { mediaDialog = true }, enabled = !ui.saving && (ui.photoCount < MAX_EXPERIENCE_PHOTOS || ui.videoCount < MAX_EXPERIENCE_VIDEOS),
+            // Video paused (VIDEO_ENABLED): the button goes straight to the photo picker instead of the photo-or-video dialog.
+            onClick = { if (VIDEO_ENABLED) mediaDialog = true else photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = !ui.saving && (ui.photoCount < MAX_EXPERIENCE_PHOTOS || (VIDEO_ENABLED && ui.videoCount < MAX_EXPERIENCE_VIDEOS)),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(stringResource(R.string.rate_add_media)) }
-        if (ui.photoCount > 0 || ui.videoCount > 0) {
+        ) { Text(stringResource(if (VIDEO_ENABLED) R.string.rate_add_media else R.string.exp_add_photos)) }
+        if (VIDEO_ENABLED && (ui.photoCount > 0 || ui.videoCount > 0)) {
             Text(stringResource(R.string.rate_media_count, ui.photoCount, ui.videoCount), style = MaterialTheme.typography.bodySmall)
+        } else if (!VIDEO_ENABLED && ui.photoCount > 0) {
+            Text(stringResource(R.string.exp_photos, ui.photoCount, MAX_EXPERIENCE_PHOTOS), style = MaterialTheme.typography.bodySmall)
         }
 
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        if (ui.uploading) Text(stringResource(R.string.exp_upload_running), style = MaterialTheme.typography.bodySmall)
+        if (ui.uploading) {
+            val pct = ui.uploadPercent
+            if (pct != null) androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+            Text(
+                if (pct != null) stringResource(R.string.exp_upload_percent, pct) else stringResource(R.string.exp_upload_running),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         else if (ui.uploadFailed) Text(stringResource(R.string.exp_upload_failed), color = MaterialTheme.colorScheme.error)
         if (ui.rating == 0) Text(stringResource(R.string.rate_pick_stars), style = MaterialTheme.typography.bodySmall)
         Button(onClick = { vm.submit(context) }, enabled = ui.canSubmit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -519,7 +580,15 @@ fun ExperienceCard(
                     modifier = Modifier.clickable(onClick = onOpenPlace))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(e.userName, style = MaterialTheme.typography.titleSmall)
+                // Batch 6: the author's name opens their public profile (provided by UserHome; absent elsewhere, e.g. in previews).
+                val openAuthor = LocalOpenAuthor.current
+                if (openAuthor != null && e.userId.isNotBlank()) {
+                    Text(
+                        e.userName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically)
+                            .clickable(onClickLabel = stringResource(R.string.author_open)) { openAuthor(e.userId) },
+                    )
+                } else Text(e.userName, style = MaterialTheme.typography.titleSmall)
                 Stars(e.rating, size = 16)
             }
             if (e.visitDateMillis > 0) Text(formatDate(e.visitDateMillis), style = MaterialTheme.typography.bodySmall)
@@ -529,13 +598,18 @@ fun ExperienceCard(
                 Text(tagLabels.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             if (e.photos.isNotEmpty()) {
+                var viewing by remember { mutableStateOf<Int?>(null) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(e.photos) { url ->
-                        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.width(120.dp).height(120.dp))
+                    itemsIndexed(e.photos) { i, url ->
+                        AsyncImage(
+                            model = url, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(120.dp).height(120.dp).clickable(onClickLabel = stringResource(R.string.viewer_open)) { viewing = i },
+                        )
                     }
                 }
+                viewing?.let { ImageViewerDialog(e.photos, it) { viewing = null } }
             }
-            e.videos.forEachIndexed { i, url ->
+            if (VIDEO_ENABLED) e.videos.forEachIndexed { i, url ->
                 val poster = e.videoThumbs.getOrNull(i) // T21: shown before play, so the list downloads no video
                 app.jarrabt.core.designsystem.InlineVideo(
                     url, stringResource(R.string.video_play), stringResource(R.string.video_error),
@@ -553,6 +627,10 @@ private fun ExperienceFooter(e: app.jarrabt.data.Experience, session: AuthState.
         LikeViewModel(e.id, session.uid, session.isGuest)
     }
     val l by like.ui.collectAsStateWithLifecycle()
+    val helpful: HelpfulViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "helpful-${e.id}") {
+        HelpfulViewModel(e.id, session.uid, session.isGuest)
+    }
+    val h by helpful.ui.collectAsStateWithLifecycle()
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         val likeCount = shownLikeCount(e.likeCount, l.delta, l.baseCount)
         val likeLabel = stringResource(R.string.a11y_like_count, likeCount.toInt())
@@ -562,8 +640,17 @@ private fun ExperienceFooter(e: app.jarrabt.data.Experience, session: AuthState.
             androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
             Text("$likeCount")
         }
+        val helpfulCount = shownLikeCount(e.helpfulCount, h.delta, h.baseCount)
+        val helpfulLabel = stringResource(R.string.a11y_helpful_count, helpfulCount.toInt())
+        val helpfulState = stringResource(if (h.liked) R.string.a11y_helpful_on else R.string.a11y_helpful_off)
+        TextButton(onClick = { helpful.toggle(e.helpfulCount) }, modifier = Modifier.semantics { contentDescription = helpfulLabel; stateDescription = helpfulState }) {
+            androidx.compose.material3.Icon(if (h.liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, contentDescription = null, modifier = Modifier.size(18.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+            Text(if (helpfulCount > 0) stringResource(R.string.helpful_with_count, helpfulCount.toInt()) else stringResource(R.string.helpful_label))
+        }
         TextButton(onClick = onComments) { Text(stringResource(R.string.comments_count, e.commentCount.toInt())) }
         SafetyMenu("experience", e.id, e.userId, session)
     }
     l.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    h.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 }

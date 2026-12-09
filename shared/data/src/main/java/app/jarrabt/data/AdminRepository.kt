@@ -34,6 +34,13 @@ data class PlaceDraft(
     val coverUrl: String = "",
     /** Hashtags shown on the place page; use [parsePlaceTags] to build from the form text. */
     val tags: List<String> = emptyList(),
+    /** Raw form text; cleaned with [normalizeWebsite] / [normalizeInstagram] / [normalizeFacebook] at save time. Blank removes the field. */
+    val website: String = "",
+    val instagram: String = "",
+    val facebook: String = "",
+    /** 0 = not specified (field removed), 1..[PLACE_PRICE_MAX]. */
+    val priceLevel: Int = 0,
+    val amenities: List<String> = emptyList(),
     /** Version of the place when the form was opened (edits only); the save is refused if someone saved it since. */
     val expectedUpdatedAtSeconds: Long = 0L,
     val expectedUpdatedAtNanos: Int = 0,
@@ -111,6 +118,15 @@ class AdminRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "lastModifiedBy" to uid,
             )
+            // Optional extras: written when set; on an edit a cleared one is deleted (a new document simply omits it).
+            fun optional(key: String, value: Any?) {
+                if (value != null) data[key] = value else if (draft.id != null) data[key] = FieldValue.delete()
+            }
+            optional("website", normalizeWebsite(draft.website)?.ifEmpty { null })
+            optional("instagram", normalizeInstagram(draft.instagram)?.ifEmpty { null })
+            optional("facebook", normalizeFacebook(draft.facebook)?.ifEmpty { null })
+            optional("priceLevel", sanitizePriceLevel(draft.priceLevel).takeIf { it > 0 })
+            optional("amenities", sanitizeAmenities(draft.amenities).ifEmpty { null })
             if (draft.schedule != null) {
                 data["schedule"] = draft.schedule.toFirestore()
             } else if (draft.id != null) {

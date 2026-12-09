@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.Event
+import app.jarrabt.data.Experience
 import app.jarrabt.data.formatEventStart
 import app.jarrabt.data.splitOngoing
 import coil3.compose.AsyncImage
@@ -60,9 +62,13 @@ fun HomeScreen(
     onOpen: (String) -> Unit,
     onSearch: () -> Unit,
     onOpenEvent: (String) -> Unit,
+    /** Opens the notifications inbox; null (guests) hides the bell. */
+    onNotifications: (() -> Unit)? = null,
+    unread: Int = 0,
     vm: HomeViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val blocked by BlockList.ids.collectAsStateWithLifecycle()
     val location = rememberLocationRequester(onLocation = vm::setLocation)
     // Already allowed earlier: fetch silently. Never prompts on its own; the user taps the card for that.
     LaunchedEffect(Unit) { if (ui.nearby == null) location.locateIfAllowed() }
@@ -81,8 +87,18 @@ fun HomeScreen(
     LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (userName.isNotBlank()) {
-                    Text(stringResource(R.string.home_hello, userName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (userName.isNotBlank()) {
+                        Text(stringResource(R.string.home_hello, userName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    if (onNotifications != null) {
+                        androidx.compose.material3.IconButton(onClick = onNotifications) {
+                            androidx.compose.material3.BadgedBox(badge = { if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 9) "9+" else unread.toString()) } }) {
+                                Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.notifs_open))
+                            }
+                        }
+                    }
                 }
                 Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.headlineMedium)
                 SearchEntry(onClick = onSearch)
@@ -102,7 +118,7 @@ fun HomeScreen(
             when {
                 ui.nearbyLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 ui.nearbyFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                    LoadErrorText("home.nearby")
                     OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
                 }
                 nearby == null -> NeedLocationCard(onAllow = location.ask)
@@ -125,7 +141,7 @@ fun HomeScreen(
             ui.eventsLoading -> item(key = "events_loading") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             ui.eventsFailed -> item(key = "events_failed") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                    LoadErrorText("home.events")
                     OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
                 }
             }
@@ -133,6 +149,23 @@ fun HomeScreen(
                 Text(stringResource(R.string.home_events_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> items(comingUp, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
+        }
+
+        // Batch 5: the newest experiences, without blocked authors. Nothing is drawn while empty so a quiet start adds no empty heading.
+        val latest = ui.latest.filter { it.userId !in blocked }.take(HOME_LATEST_SHOWN)
+        if (latest.isNotEmpty() || ui.latestFailed) item(key = "latest_title") { Text(stringResource(R.string.home_latest), style = MaterialTheme.typography.titleMedium) }
+        when {
+            ui.latestFailed && latest.isEmpty() -> item(key = "latest_failed") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LoadErrorText("home.latest")
+                    OutlinedButton(onClick = vm::loadLatest) { Text(stringResource(R.string.retry)) }
+                }
+            }
+            latest.isNotEmpty() -> item(key = "latest_row") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(latest, key = { it.id }) { e -> LatestExperienceCard(e, onClick = { onOpen(e.placeId) }) }
+                }
+            }
         }
 
         item { Text(stringResource(R.string.home_top), style = MaterialTheme.typography.titleMedium) }
@@ -144,12 +177,12 @@ fun HomeScreen(
                 when {
                     ui.loading -> CircularProgressIndicator()
                     ui.failed -> {
-                        Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                        LoadErrorText("home.load")
                         OutlinedButton(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                     }
                     ui.loadingMore -> CircularProgressIndicator()
                     ui.loadMoreFailed -> {
-                        Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                        LoadErrorText("home.more")
                         OutlinedButton(onClick = { vm.loadMore(manual = true) }) { Text(stringResource(R.string.retry)) }
                     }
                     ui.top.isEmpty() -> Text(stringResource(R.string.empty_places))
@@ -225,6 +258,27 @@ internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit) {
                 Text(event.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(whenText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Text(event.locationText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** How many of the newest experiences the home strip shows (after blocked authors are removed). */
+private const val HOME_LATEST_SHOWN = 8
+
+/** Compact card of one experience: first photo (if any), place name, stars, author and the start of the text. Opens the place. */
+@Composable
+private fun LatestExperienceCard(e: Experience, onClick: () -> Unit) {
+    Card(Modifier.width(260.dp).clickable(onClick = onClick)) {
+        Column {
+            e.photos.firstOrNull()?.let { url ->
+                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(110.dp))
+            }
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(e.placeName.ifBlank { stringResource(R.string.myexp_place_unknown) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Stars(e.rating, size = 16)
+                Text(e.userName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
     }

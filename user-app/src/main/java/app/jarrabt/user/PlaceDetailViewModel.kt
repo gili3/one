@@ -85,7 +85,7 @@ class PlaceDetailViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                CrashReport.record("PlaceLoad", e)
+                ErrorReason.record("place.load", e)
                 _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }
@@ -124,6 +124,7 @@ class PlaceDetailViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("place.events", e)
                 _ui.update { it.copy(eventsLoading = false, eventsError = true) }
             }
         }
@@ -146,6 +147,7 @@ class PlaceDetailViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("place.experiences", e)
                 _ui.update { it.copy(expLoading = false, expError = true) }
             }
         }

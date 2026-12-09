@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.jarrabt.data.zoneForCity
 import app.jarrabt.data.Event
+import app.jarrabt.data.Experience
+import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.EventsRepository
 import app.jarrabt.data.Geohash
 import app.jarrabt.data.Place
@@ -47,10 +49,18 @@ data class HomeUi(
     val events: List<Event> = emptyList(),
     val eventsLoading: Boolean = true,
     val eventsFailed: Boolean = false,
+    /** Batch 5: newest approved experiences across the app (own state and own retry). Blocked authors are filtered on screen. */
+    val latest: List<Experience> = emptyList(),
+    val latestLoading: Boolean = true,
+    val latestFailed: Boolean = false,
 )
 
-class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: EventsRepository) : ViewModel() {
-    constructor() : this(PlacesRepository(), EventsRepository())
+class HomeViewModel(
+    private val repo: PlacesRepository,
+    private val eventsRepo: EventsRepository,
+    private val experiencesRepo: ExperiencesRepository? = null,
+) : ViewModel() {
+    constructor() : this(PlacesRepository(), EventsRepository(), ExperiencesRepository())
 
     private val _ui = MutableStateFlow(HomeUi())
     val ui: StateFlow<HomeUi> = _ui.asStateFlow()
@@ -60,6 +70,7 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
     private var topCursor: DocumentSnapshot? = null
     private var loadJob: Job? = null // switching city quickly: only the latest load may write
     private var eventsJob: Job? = null
+    private var latestJob: Job? = null
     private var moreJob: Job? = null // a late page of an older load must never be appended to a fresh list
 
     init { load() }
@@ -87,6 +98,7 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
                 // The nearby list is city-independent (distance), so only the city's lists restart.
                 _ui.update { it.copy(cities = cities, cityId = city?.id, top = emptyList(), events = emptyList()) }
                 loadEvents()
+                loadLatest()
                 val first = city?.let { repo.page(it.id, null, PlaceSort.TOP, null) }
                 topCursor = first?.cursor
                 _ui.update {
@@ -98,7 +110,7 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                CrashReport.record("HomeLoad", e)
+                ErrorReason.record("home.load", e)
                 // No city means events cannot load either; otherwise loadEvents() already owns that state.
                 _ui.update { u ->
                     val base = u.copy(loading = false, failed = true)
@@ -129,6 +141,7 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("home.more", e)
                 _ui.update { it.copy(loadingMore = false, loadMoreFailed = true) }
             }
         }
@@ -147,7 +160,26 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("home.events", e)
                 _ui.update { it.copy(eventsLoading = false, eventsFailed = true) }
+            }
+        }
+    }
+
+    /** Newest experiences for the home strip; one page, failing on its own without touching the places or events. */
+    fun loadLatest() {
+        val r = experiencesRepo ?: run { _ui.update { it.copy(latestLoading = false) }; return }
+        latestJob?.cancel()
+        latestJob = viewModelScope.launch {
+            _ui.update { it.copy(latestLoading = true, latestFailed = false) }
+            try {
+                val page = r.feed(top = false, cursor = null)
+                _ui.update { it.copy(latest = page.items, latestLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("home.latest", e)
+                _ui.update { it.copy(latestLoading = false, latestFailed = true) }
             }
         }
     }
@@ -171,6 +203,7 @@ class HomeViewModel(private val repo: PlacesRepository, private val eventsRepo: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("home.nearby", e)
                 _ui.update { it.copy(nearbyLoading = false, nearbyFailed = true) }
             }
         }

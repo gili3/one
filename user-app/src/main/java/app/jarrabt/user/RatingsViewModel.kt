@@ -79,6 +79,7 @@ class RatingsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ErrorReason.record("ratings.load", e)
                 if (gen == generation) _ui.update { it.copy(loading = false, error = R.string.err_load) }
             }
         }

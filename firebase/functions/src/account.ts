@@ -22,6 +22,7 @@ export const deleteMyAccount = onCall({ ...callOpts, timeoutSeconds: 300, memory
   await closeReportsOf('user', uid);
   await deleteQuery(db.collection('comments').where('userId', '==', uid));
   await deleteQuery(db.collection('likes').where('userId', '==', uid));
+  await deleteQuery(db.collection('helpful').where('userId', '==', uid));
   await deleteQuery(db.collection('reports').where('reporterId', '==', uid));
   await deleteQuery(db.collection('placeSuggestions').where('userId', '==', uid)); // approved places stay: they are platform content now
   await deleteQuery(db.collection('rate_limits').where('uid', '==', uid));

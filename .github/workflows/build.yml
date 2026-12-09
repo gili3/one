@@ -84,6 +84,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }} # batch 5: address of «تواصل مع الدعم» (not a secret); empty hides the row
           LINK_HOST: ${{ vars.LINK_HOST }} # T24: bare domain of the shared links (not a secret); empty hides the share buttons
         run: |
           case "${FORMAT:-apk + aab}" in

@@ -40,6 +40,7 @@ import app.jarrabt.data.ShareKind
 import app.jarrabt.data.formatEventRange
 import app.jarrabt.data.shownInterestedCount
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import java.util.Locale
 import java.util.TimeZone
@@ -72,7 +73,7 @@ fun EventDetailScreen(
         when {
             ui.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             ui.failed -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.err_load), color = MaterialTheme.colorScheme.error)
+                LoadErrorText("event.load")
                 Button(onClick = vm::load) { Text(stringResource(R.string.retry)) }
             }
             event == null -> Text(stringResource(R.string.event_unavailable), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
@@ -94,6 +95,7 @@ private fun EventBody(
     interested: Boolean, interestedCount: Int, interestBusy: Boolean, interestFailed: Boolean, onToggleInterested: () -> Unit,
     attendees: List<Experience>, canShareExperience: Boolean, onShareExperience: () -> Unit,
 ) {
+    val context = LocalContext.current
     val whenText = remember(event.startsAtMillis, event.endsAtMillis, zone) {
         formatEventRange(event.startsAtMillis, event.endsAtMillis, zone, Locale.getDefault())
     }
@@ -129,6 +131,15 @@ private fun EventBody(
                 Text(stringResource(R.string.event_save))
             }
             if (saveFailed) Text(stringResource(R.string.err_action), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        // Opens the calendar's own "new event" screen (no permission needed); the person confirms there.
+        OutlinedButton(onClick = { addEventToCalendar(context, event) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.event_add_calendar))
+        }
+        if (event.placeId.isBlank() && eventMapSearchUri(event) != null) {
+            OutlinedButton(onClick = { openEventLocation(context, event) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.event_open_map))
+            }
         }
         if (event.placeId.isNotBlank()) {
             OutlinedButton(onClick = { onOpenPlace(event.placeId) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

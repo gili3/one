@@ -21,6 +21,11 @@ val linkHost: String = (System.getenv("LINK_HOST") ?: providers.gradleProperty("
 require(linkHost.isEmpty() || Regex("^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$").matches(linkHost) && '.' in linkHost) {
     "LINK_HOST must be a bare domain name such as my-project.web.app (no https://, no path)."
 }
+// Batch 5: address behind «تواصل مع الدعم». Not a secret; blank hides the row (nothing is invented).
+val supportEmail: String = (System.getenv("SUPPORT_EMAIL") ?: providers.gradleProperty("SUPPORT_EMAIL").orElse("").get()).trim()
+require(supportEmail.isEmpty() || Regex("^[^\\s@\"]+@[^\\s@\"]+\\.[^\\s@\"]+$").matches(supportEmail)) {
+    "SUPPORT_EMAIL must be an email address such as help@example.com (or empty)."
+}
 
 android {
     namespace = "app.jarrabt.user"
@@ -36,6 +41,7 @@ android {
         // The manifest needs some host: `.invalid` can never be a real domain, so with no LINK_HOST no link opens the app.
         manifestPlaceholders["LINK_HOST"] = linkHost.ifEmpty { "links.invalid" }
         buildConfigField("String", "LINK_HOST", "\"$linkHost\"")
+        buildConfigField("String", "SUPPORT_EMAIL", "\"$supportEmail\"")
     }
 
     buildFeatures { buildConfig = true }

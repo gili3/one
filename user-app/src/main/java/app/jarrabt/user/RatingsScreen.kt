@@ -83,7 +83,7 @@ fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Un
                 when {
                     ui.loading -> CircularProgressIndicator()
                     ui.error != null -> {
-                        Text(stringResource(ui.error!!), color = MaterialTheme.colorScheme.error)
+                        LoadErrorText("ratings.load", ui.error!!)
                         Button(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                     }
                     ui.items.isEmpty() -> Text(stringResource(R.string.ratings_empty))

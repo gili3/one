@@ -12,7 +12,9 @@ import app.jarrabt.data.ImageUtils
 import app.jarrabt.data.Place
 import app.jarrabt.data.PlaceDraft
 import app.jarrabt.data.PlaceConflictException
+import app.jarrabt.data.PlaceExtrasError
 import app.jarrabt.data.PlaceImages
+import app.jarrabt.data.placeExtrasError
 import app.jarrabt.data.mergePage
 import app.jarrabt.data.Taxon
 import com.google.firebase.firestore.DocumentSnapshot
@@ -149,6 +151,12 @@ class AdminViewModel(private val repo: AdminRepository, private val placeDeleter
         if (draft.categoryId.isBlank() || draft.cityId.isBlank() ||
             draft.lat !in -90.0..90.0 || draft.lng !in -180.0..180.0
         ) { _ui.update { it.copy(error = R.string.err_invalid) }; return }
+        when (placeExtrasError(draft.website, draft.instagram, draft.facebook)) {
+            PlaceExtrasError.WEBSITE -> { _ui.update { it.copy(error = R.string.err_website_invalid) }; return }
+            PlaceExtrasError.INSTAGRAM -> { _ui.update { it.copy(error = R.string.err_instagram_invalid) }; return }
+            PlaceExtrasError.FACEBOOK -> { _ui.update { it.copy(error = R.string.err_facebook_invalid) }; return }
+            null -> Unit
+        }
         if (draft.schedule?.isValid == false) { _ui.update { it.copy(error = R.string.err_hours_invalid) }; return }
         if (draft.workingHours.length > MAX_HOURS_TEXT) { _ui.update { it.copy(error = R.string.err_hours_invalid) }; return }
         val appContext = context.applicationContext

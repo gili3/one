@@ -60,6 +60,7 @@ import app.jarrabt.auth.AuthState
 import app.jarrabt.data.MAX_EXPERIENCE_PHOTOS
 import app.jarrabt.data.MAX_EXPERIENCE_TEXT
 import app.jarrabt.data.MAX_EXPERIENCE_VIDEOS
+import app.jarrabt.data.VIDEO_ENABLED
 import app.jarrabt.core.designsystem.InlineVideo
 import app.jarrabt.core.designsystem.starTint
 import coil3.compose.AsyncImage
@@ -97,9 +98,10 @@ fun formatDate(millis: Long): String = DateFormat.getDateInstance(DateFormat.MED
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, eventId: String = "", eventTitle: String = "") {
-    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId-$eventId") { ExperienceFormViewModel(placeId, session.uid, eventId, eventTitle) }
+    val vm: ExperienceFormViewModel = viewModel(key = "exp-form-$placeId-$eventId") { ExperienceFormViewModel(placeId, session.uid, eventId, eventTitle, drafts = ExperienceDrafts(appContext)) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val appContext = context.applicationContext
     var showDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -134,6 +136,10 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
             style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary,
         )
         Text(place.name, style = MaterialTheme.typography.titleMedium)
+        DraftNotice(ui.draftRestored, onDiscard = vm::discardDraft)
+        ui.rejectReason?.let {
+            Text(stringResource(R.string.exp_reject_reason, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
 
         Text(stringResource(R.string.exp_rating))
         Stars(ui.rating, onChange = vm::setRating)
@@ -159,24 +165,49 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
             enabled = ui.photoCount < MAX_EXPERIENCE_PHOTOS && !ui.saving,
         ) { Text(stringResource(R.string.exp_add_photos)) }
 
-        Text(stringResource(R.string.exp_videos, ui.videoCount, MAX_EXPERIENCE_VIDEOS))
-        ui.keptVideos.forEach { url -> VideoItem(url, ui.keptVideoThumbs.firstOrNull(), stringResource(R.string.exp_video_remove)) { vm.removeKeptVideo(url) } }
-        ui.newVideos.forEach { uri ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.exp_video_ready), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { vm.removeNewVideo(uri) }, enabled = !ui.saving) { Text(stringResource(R.string.exp_video_remove)) }
+        // Video is paused (VIDEO_ENABLED): stored videos are kept untouched on save, just not shown.
+        if (VIDEO_ENABLED) {
+            Text(stringResource(R.string.exp_videos, ui.videoCount, MAX_EXPERIENCE_VIDEOS))
+            ui.keptVideos.forEach { url -> VideoItem(url, ui.keptVideoThumbs.firstOrNull(), stringResource(R.string.exp_video_remove)) { vm.removeKeptVideo(url) } }
+            ui.newVideos.forEach { uri ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.exp_video_ready), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { vm.removeNewVideo(uri) }, enabled = !ui.saving) { Text(stringResource(R.string.exp_video_remove)) }
+                }
             }
+            OutlinedButton(
+                onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                enabled = ui.videoCount < MAX_EXPERIENCE_VIDEOS && !ui.saving,
+            ) { Text(stringResource(R.string.exp_add_video)) }
+            Text(stringResource(R.string.exp_video_note), style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedButton(
-            onClick = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-            enabled = ui.videoCount < MAX_EXPERIENCE_VIDEOS && !ui.saving,
-        ) { Text(stringResource(R.string.exp_add_video)) }
-        Text(stringResource(R.string.exp_video_note), style = MaterialTheme.typography.bodySmall)
 
         Text(stringResource(R.string.exp_review_notice), style = MaterialTheme.typography.bodySmall)
         ui.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        if (ui.uploading) Text(stringResource(R.string.exp_upload_running), style = MaterialTheme.typography.bodySmall)
-        else if (ui.uploadFailed) Text(stringResource(R.string.exp_upload_failed), color = MaterialTheme.colorScheme.error)
+        if (ui.uploading) {
+            // The upload runs in the background (it survives leaving the screen), but its stage is shown here until it ends.
+            val pct = ui.uploadPercent
+            if (pct != null) androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+            else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (pct != null && ui.uploadAttempt == 0) Text(stringResource(R.string.exp_upload_percent, pct), style = MaterialTheme.typography.bodyMedium)
+            else Text(
+                stringResource(
+                    when {
+                        ui.uploadAttempt > 0 -> R.string.exp_upload_retrying
+                        ui.uploadStage == PendingUploads.STAGE_UPLOAD -> R.string.exp_upload_stage_upload
+                        ui.uploadStage == PendingUploads.STAGE_PREPARE -> R.string.exp_upload_stage_prepare
+                        else -> R.string.exp_upload_stage_wait
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(stringResource(R.string.exp_upload_queued), style = MaterialTheme.typography.bodySmall)
+        } else if (ui.uploadFailed) {
+            Text(stringResource(R.string.exp_upload_failed), color = MaterialTheme.colorScheme.error)
+            ui.uploadError?.let {
+                Text(stringResource(R.string.exp_upload_reason, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
 
         Button(onClick = submitAfterNotificationAsk, enabled = ui.canSubmit, modifier = Modifier.fillMaxWidth()) {
             if (ui.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -213,6 +244,16 @@ fun ExperienceFormScreen(placeId: String, session: AuthState.SignedIn, onBack: (
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text(stringResource(R.string.btn_ok)) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.btn_cancel)) } },
         )
+    }
+}
+
+/** Batch 4: tells the person the fields came from a saved draft and lets them start over. Shows nothing otherwise. */
+@Composable
+internal fun DraftNotice(restored: Boolean, onDiscard: () -> Unit) {
+    if (!restored) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.draft_restored), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        TextButton(onClick = onDiscard) { Text(stringResource(R.string.draft_discard)) }
     }
 }
 

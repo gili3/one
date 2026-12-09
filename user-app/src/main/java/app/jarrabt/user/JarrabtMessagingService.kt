@@ -48,6 +48,12 @@ class JarrabtMessagingService : FirebaseMessagingService() {
         val uid = FirebaseAuth.getInstance().currentUser?.takeIf { !it.isAnonymous }?.uid ?: return
         val prefs = NotificationStore(this).prefs(uid)
         val notice = parseNotice(message.data, uid, prefs) ?: return
+        // Kept in the in-app inbox even when the system notification cannot be shown (no permission).
+        val now = System.currentTimeMillis()
+        NoticeInbox.add(
+            this, uid,
+            InboxItem("${notice.type.wire}:${notice.target.id}:$now", notice.target.kind.name, notice.target.id, title(this, notice), text(this, notice), now, false),
+        )
         show(this, notice)
     }
 }
@@ -58,7 +64,7 @@ private fun channelOf(category: NoticeCategory): Pair<String, Int> = when (categ
     NoticeCategory.EVENTS -> "notice_events" to R.string.notice_channel_events
 }
 
-private fun title(ctx: Context, n: IncomingNotice): String = ctx.getString(
+internal fun title(ctx: Context, n: IncomingNotice): String = ctx.getString(
     when (n.type) {
         NoticeType.EXPERIENCE_APPROVED -> R.string.notice_exp_approved_title
         NoticeType.EXPERIENCE_REJECTED -> R.string.notice_exp_rejected_title
@@ -69,7 +75,7 @@ private fun title(ctx: Context, n: IncomingNotice): String = ctx.getString(
 )
 
 /** Names missing from the message simply drop out of the sentence, never leaving an empty «» pair. */
-private fun text(ctx: Context, n: IncomingNotice): String = when (n.type) {
+internal fun text(ctx: Context, n: IncomingNotice): String = when (n.type) {
     NoticeType.EXPERIENCE_APPROVED ->
         if (n.placeName.isEmpty()) ctx.getString(R.string.notice_exp_approved_text) else ctx.getString(R.string.notice_exp_approved_text_place, n.placeName)
     NoticeType.EXPERIENCE_REJECTED ->

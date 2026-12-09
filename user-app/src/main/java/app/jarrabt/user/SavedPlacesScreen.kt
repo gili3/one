@@ -171,6 +171,7 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
                         StateFooter(
                             loading = ui.eventsLoading, error = if (ui.eventsFailed) R.string.err_load else null, onRetry = vm::loadEvents,
                             emptyText = if (ui.events.isEmpty() && !ui.eventsLoading && !ui.eventsFailed) stringResource(R.string.sav_events_empty) else null,
+                            errorTag = "saved.events",
                         )
                     }
                 }
@@ -274,12 +275,12 @@ fun SavedPlacesScreen(session: AuthState.SignedIn, onOpen: (String) -> Unit, onO
 }
 
 @Composable
-private fun StateFooter(loading: Boolean, error: Int?, onRetry: () -> Unit, emptyText: String?) {
+private fun StateFooter(loading: Boolean, error: Int?, onRetry: () -> Unit, emptyText: String?, errorTag: String = "saved.load") {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             loading -> CircularProgressIndicator()
             error != null -> {
-                Text(stringResource(error), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                LoadErrorText(errorTag, error, TextAlign.Center)
                 Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
             emptyText != null -> Text(emptyText, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)

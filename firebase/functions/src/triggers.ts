@@ -2,7 +2,7 @@ import { AggregateField } from 'firebase-admin/firestore';
 import { onDocumentWritten, onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import { db, writeAudit, REGION } from './common';
 import { resolveAuditActor } from './audit';
-import { auditActionOf, commentExperiencesToRecount, commentModerationEntry, countUnchanged, experiencePlacesToRecompute, likeExperiencesToRecount, shouldAudit, stripAggregates } from './triggersLogic';
+import { auditActionOf, commentExperiencesToRecount, commentModerationEntry, countUnchanged, experiencePlacesToRecompute, helpfulExperiencesToRecount, likeExperiencesToRecount, shouldAudit, stripAggregates } from './triggersLogic';
 
 /** Recompute place aggregates from approved experiences (idempotent, safe for at-least-once delivery). */
 async function recomputePlace(placeId: string): Promise<void> {
@@ -70,6 +70,16 @@ export const onLikeWritten = onDocumentWritten({ document: 'likes/{id}', region:
     if (!(await ref.get()).exists) continue;
     const n = await db.collection('likes').where('experienceId', '==', id).count().get();
     await ref.update({ likeCount: n.data().count });
+  }
+});
+
+/** Batch 6: keeps `experiences.helpfulCount` equal to the number of «مفيد» documents (idempotent recount, like likes). */
+export const onHelpfulWritten = onDocumentWritten({ document: 'helpful/{id}', region: REGION }, async (event) => {
+  for (const id of helpfulExperiencesToRecount(event.data?.before.data(), event.data?.after.data())) {
+    const ref = db.collection('experiences').doc(id);
+    if (!(await ref.get()).exists) continue;
+    const n = await db.collection('helpful').where('experienceId', '==', id).count().get();
+    await ref.update({ helpfulCount: n.data().count });
   }
 });
 

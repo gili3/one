@@ -77,15 +77,18 @@ export async function purgeExperience(expId: string, userId: string | undefined,
   // the deletion (same id `placeId_uid`) keeps its files, comments, likes and reports. Without it everything goes (account deletion).
   const comments = db.collection('comments').where('experienceId', '==', expId);
   const likes = db.collection('likes').where('experienceId', '==', expId);
+  const helpful = db.collection('helpful').where('experienceId', '==', expId);
   const commentDocs = (await comments.get()).docs
     .filter((d) => deletedAtMs === undefined || wasCreatedBefore(createdMsOf(d), deletedAtMs));
   for (const d of commentDocs) await closeReportsOf('comment', d.id, deletedAtMs);
   if (deletedAtMs === undefined) {
     await deleteQuery(comments);
     await deleteQuery(likes);
+    await deleteQuery(helpful);
   } else {
     await deleteCreatedBefore(comments, deletedAtMs);
     await deleteCreatedBefore(likes, deletedAtMs);
+    await deleteCreatedBefore(helpful, deletedAtMs);
   }
   await closeReportsOf('experience', expId, deletedAtMs);
   if (userId) await deleteFolder(experienceFolder(userId, expId), deletedAtMs);
@@ -168,7 +171,7 @@ async function referencedFiles(ids: string[]): Promise<Map<string, Set<string>>>
 }
 
 /** Deletes the comments/likes of [col] whose experience is gone, scanning one page after the stored cursor. */
-async function sweepChildren(col: 'comments' | 'likes', cursor: string | undefined): Promise<{ next: string | null; removed: number }> {
+async function sweepChildren(col: 'comments' | 'likes' | 'helpful', cursor: string | undefined): Promise<{ next: string | null; removed: number }> {
   let q = db.collection(col).orderBy(FieldPath.documentId()).limit(SWEEP_PAGE);
   if (cursor) q = q.startAfter(cursor);
   const snap = await q.select('experienceId').get();
@@ -214,13 +217,14 @@ export const sweepOrphans = onSchedule({ schedule: 'every sunday 03:00', timeZon
 
   const comments = await sweepChildren('comments', state.commentsCursor as string | undefined);
   const likes = await sweepChildren('likes', state.likesCursor as string | undefined);
-  await stateRef.set({ commentsCursor: comments.next, likesCursor: likes.next, lastRunAt: FieldValue.serverTimestamp() }, { merge: true });
+  const helpful = await sweepChildren('helpful', state.helpfulCursor as string | undefined);
+  await stateRef.set({ commentsCursor: comments.next, likesCursor: likes.next, helpfulCursor: helpful.next, lastRunAt: FieldValue.serverTimestamp() }, { merge: true });
 
-  logger.info('orphan sweep done', { removedFiles, removedComments: comments.removed, removedLikes: likes.removed });
-  if (removedFiles + comments.removed + likes.removed > 0) {
+  logger.info('orphan sweep done', { removedFiles, removedComments: comments.removed, removedLikes: likes.removed, removedHelpful: helpful.removed });
+  if (removedFiles + comments.removed + likes.removed + helpful.removed > 0) {
     await writeAudit({
       actorId: 'system', action: 'sweep_orphans', collection: 'maintenance', docId: 'sweep',
-      after: { removedFiles, removedComments: comments.removed, removedLikes: likes.removed },
+      after: { removedFiles, removedComments: comments.removed, removedLikes: likes.removed, removedHelpful: helpful.removed },
     });
   }
 });
