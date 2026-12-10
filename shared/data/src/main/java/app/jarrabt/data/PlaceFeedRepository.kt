@@ -46,7 +46,7 @@ class PlaceFeedRepository(
             readRound(session)
             val (emit, rest) = drainMerged(session.state, this::keyOfRaw)
             session.state = rest
-            out += emit
+            out.addAll(emit)
         }
         return PlaceFeedPage(enrich(session, out), session.state.finished)
     }
