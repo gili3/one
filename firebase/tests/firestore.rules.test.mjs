@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { renderRules } from '../scripts/render-rules.mjs';
-import { doc, getDoc, getDocs, writeBatch, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp, Timestamp, deleteField, getCountFromServer } from 'firebase/firestore';
+import { doc, getDoc, getDocs, writeBatch, setDoc, updateDoc, deleteDoc, collection, query, where, limit, serverTimestamp, Timestamp, deleteField, getCountFromServer } from 'firebase/firestore';
 
 let env;
 const PLACE = { name: 'مقهى النيل', categoryId: 'cafe', cityId: 'khartoum', lat: 15.5, lng: 32.5, geohash: 'sf4kz1',
@@ -630,6 +630,17 @@ test('saved places: the owner can set groupIds (and remove one), but nothing els
   await assertFails(updateDoc(ref, { placeId: 'p2' }));
   await assertFails(updateDoc(doc(as('u2'), 'users/u1/savedPlaces/p1'), { groupIds: ['g1'] }));
 });
+test('saved experiences: the owner bookmarks an approved experience and removes it; pending, forged ids and other users are refused', async () => {
+  const save = (db, uid, id, over = {}) => setDoc(doc(db, `users/${uid}/savedExperiences/${id}`), { experienceId: id, createdAt: serverTimestamp(), ...over });
+  await assertSucceeds(save(as('u1'), 'u1', 'p1_u3'));
+  await assertSucceeds(getDoc(doc(as('u1'), 'users/u1/savedExperiences/p1_u3')));
+  await assertFails(save(as('u1'), 'u1', 'p1_u2')); // pending: not public yet
+  await assertFails(save(as('u1'), 'u1', 'missing')); // no such experience
+  await assertFails(save(as('u1'), 'u1', 'p1_u3', { experienceId: 'p1_u2' })); // id must match the document id
+  await assertFails(save(as('u2'), 'u1', 'p1_u3')); // someone else's list
+  await assertFails(getDoc(doc(as('u2'), 'users/u1/savedExperiences/p1_u3')));
+  await assertSucceeds(deleteDoc(doc(as('u1'), 'users/u1/savedExperiences/p1_u3')));
+});
 test('saved events: the owner saves a published event and removes it; drafts, forged ids and other users are refused', async () => {
   const save = (db, uid, id, over = {}) => setDoc(doc(db, `users/${uid}/savedEvents/${id}`), { eventId: id, createdAt: serverTimestamp(), ...over });
   await assertSucceeds(save(as('u1'), 'u1', 'evPub'));
@@ -934,6 +945,12 @@ test('T09 a banned account stays refused when maintenance is off', async () => {
   await assertFails(updateDoc(doc(as('u1'), 'users/u1'), { bio: 'x' }));
 });
 
+// edit.md §6: the author of an experience cannot like it (p1_u3 belongs to u3); everyone else still can.
+test('P1 a user cannot like their own experience', async () => {
+  await assertFails(put(as('u3'), 'likes/p1_u3_u3', { experienceId: 'p1_u3', userId: 'u3', createdAt: serverTimestamp() }));
+  await assertSucceeds(put(as('u1'), 'likes/p1_u3_u1', { experienceId: 'p1_u3', userId: 'u1', createdAt: serverTimestamp() }));
+});
+
 // T10: a block is enforced by the rules in both directions for comments, replies and likes (the author of p1_u3 is u3).
 const block = (by, other) => env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(ctx.firestore(), `users/${by}/blocked/${other}`), { userId: other, createdAt: Timestamp.now() });
@@ -1168,11 +1185,20 @@ test('T26 a client cannot mark its own picture as reviewed (create and update)',
 // ---------- ratings (S1 of RATINGS_SPLIT_PLAN) ----------
 const rt = (uid, over = {}) => ({ userId: uid, placeId: 'p1', rating: 4, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
 
-test('ratings: a verified user rates an active place under their own id; the owner reads it, others cannot', async () => {
+test('ratings: a verified user rates an active place under their own id; any signed-in user reads it, signed-out cannot', async () => {
   await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
   await assertSucceeds(getDoc(doc(as('u1'), 'ratings/p1_u1')));
-  await assertFails(getDoc(doc(as('u2'), 'ratings/p1_u1')));
+  await assertSucceeds(getDoc(doc(as('u2'), 'ratings/p1_u1'))); // edit.md §8: the place feed shows everyone's ratings
   await assertFails(getDoc(doc(anon(), 'ratings/p1_u1')));
+});
+
+test('ratings: a place\'s ratings can be listed with a limit of 50 or less, not unbounded, and not signed out', async () => {
+  await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+  const q = (db, n) => getDocs(n ? query(collection(db, 'ratings'), where('placeId', '==', 'p1'), limit(n)) : query(collection(db, 'ratings'), where('placeId', '==', 'p1')));
+  await assertSucceeds(q(as('u2'), 20));
+  await assertSucceeds(q(as('u2'), 50));
+  await assertFails(q(as('u2'), 51));
+  await assertFails(q(anon(), 20));
 });
 
 test('ratings: the owner can read a rating that does not exist yet (lookup by id)', async () => {
@@ -1323,4 +1349,13 @@ test('S5: a legacy experience without a photo cannot be edited until a photo is 
 
 test('S5: the quick rating is still allowed on its own (no experience, no photo)', async () => {
   await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
+});
+
+// ---------- explore (edit.md §5.5) ----------
+test('explore: the stored order is readable by signed-in users, never writable by clients', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'explore/top'), { ids: ['e1'], count: 1 }); });
+  await assertSucceeds(getDoc(doc(as('u1'), 'explore/top')));
+  await assertFails(getDoc(doc(anon(), 'explore/top')));
+  await assertFails(setDoc(doc(as('u1'), 'explore/top'), { ids: ['x'] }));
+  await assertFails(setDoc(doc(as('u1', { admin: true }), 'explore/top'), { ids: ['x'] }));
 });

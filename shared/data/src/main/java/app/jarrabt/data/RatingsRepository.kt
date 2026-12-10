@@ -1,6 +1,9 @@
 package app.jarrabt.data
 
 import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
@@ -35,4 +38,31 @@ class RatingsRepository(private val db: FirebaseFirestore) {
     /** How many places the user rated: one cheap aggregation read. The `userId` filter is what lets the rules answer the query. */
     suspend fun count(uid: String): Int =
         db.collection("ratings").whereEqualTo("userId", uid).count().get(AggregateSource.SERVER).await().count.toInt()
+
+    /**
+     * edit.md §8: the ratings of a place, newest first (index: placeId + createdAt), one page after [cursor]. The rules let a signed-in
+     * user list ratings only with a limit of at most 50, which is why every read here carries one.
+     */
+    suspend fun forPlace(placeId: String, cursor: DocumentSnapshot?): RatingPage {
+        var q: Query = db.collection("ratings").whereEqualTo("placeId", placeId).orderBy("createdAt", Query.Direction.DESCENDING)
+        if (cursor != null) q = q.startAfter(cursor)
+        val snap = q.limit(PAGE_SIZE).get().await()
+        return RatingPage(snap.documents.mapNotNull { it.toRatingEntry() }, snap.documents.lastOrNull(), snap.size() < PAGE_SIZE)
+    }
+
+    /** Ratings by document id (`placeId_uid`), for the stars of experience cards (§3.3). Missing ids are simply absent. */
+    suspend fun byIds(ids: Collection<String>): Map<String, RatingEntry> =
+        ids.distinct().chunked(30).flatMap { chunk -> // whereIn takes at most 30 values
+            db.collection("ratings").whereIn(FieldPath.documentId(), chunk).limit(30).get().await().documents.mapNotNull { it.toRatingEntry() }
+        }.associateBy { it.id }
+}
+
+data class RatingPage(val items: List<RatingEntry>, val cursor: DocumentSnapshot?, val endReached: Boolean)
+
+fun DocumentSnapshot.toRatingEntry(): RatingEntry? {
+    val stars = getLong("rating")?.toInt()?.takeIf { isValidStars(it) } ?: return null
+    return RatingEntry(
+        id = id, userId = getString("userId").orEmpty(), placeId = getString("placeId").orEmpty(), stars = stars,
+        createdAtMillis = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+    )
 }

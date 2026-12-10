@@ -16,6 +16,16 @@ test('T28-4 the scheduled-events query in notify.ts is the one that index serves
   assert.match(src, /orderBy\('publishAt'\)/);
 });
 
+test('P1 likes(experienceId, createdAt) index exists (edit.md §7: basis of the 30-day like count)', () => {
+  const found = indexes.some((i) => i.collectionGroup === 'likes' && i.queryScope === 'COLLECTION' && fieldsOf(i) === 'experienceId:ASCENDING,createdAt:DESCENDING');
+  assert.equal(found, true);
+});
+
+test('P5 ratings(placeId, createdAt) index exists (edit.md §8: the place feed reads ratings newest first)', () => {
+  const found = indexes.some((i) => i.collectionGroup === 'ratings' && i.queryScope === 'COLLECTION' && fieldsOf(i) === 'placeId:ASCENDING,createdAt:DESCENDING');
+  assert.equal(found, true);
+});
+
 test('no index is declared twice', () => {
   const keys = indexes.map((i) => `${i.collectionGroup}|${i.queryScope}|${fieldsOf(i)}`);
   assert.equal(new Set(keys).size, keys.length);

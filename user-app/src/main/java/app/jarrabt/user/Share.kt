@@ -32,20 +32,31 @@ fun shareText(context: Context, text: String, chooserTitle: String) {
  * place has a position, and a `jarrabt://` code that the recipient opens by tapping it or by pasting the message into the app's search box.
  * When the project's website host is configured at build time (`LINK_HOST`), its tappable link is added as well.
  */
+/** The share action of one place / event / experience (opens the system share sheet), or null when it has no link. A labelled button can use it as well as [ShareButton]. */
+@Composable
+fun rememberShareAction(kind: ShareKind, id: String, name: String, detail: String = "", lat: Double = 0.0, lng: Double = 0.0): (() -> Unit)? {
+    val code = appLink(kind, id) ?: return null
+    val context = LocalContext.current
+    val title = stringResource(R.string.share)
+    val heading = when (kind) {
+        ShareKind.EVENT -> stringResource(R.string.share_event_label, name)
+        ShareKind.EXPERIENCE -> stringResource(R.string.share_experience_label, name)
+        ShareKind.PLACE -> name
+    }
+    val hint = stringResource(R.string.share_open_hint)
+    val text = shareBody(heading, detail, mapsLink(lat, lng), shareLink(BuildConfig.LINK_HOST, kind, id), hint, code)
+    return { shareText(context, text, title) }
+}
+
 @Composable
 fun ShareButton(
     kind: ShareKind, id: String, name: String, detail: String = "", lat: Double = 0.0, lng: Double = 0.0,
     modifier: Modifier = Modifier, tonal: Boolean = false,
 ) {
-    val code = appLink(kind, id) ?: return
-    val context = LocalContext.current
-    val title = stringResource(R.string.share)
-    val heading = if (kind == ShareKind.EVENT) stringResource(R.string.share_event_label, name) else name
-    val hint = stringResource(R.string.share_open_hint)
-    val text = shareBody(heading, detail, mapsLink(lat, lng), shareLink(BuildConfig.LINK_HOST, kind, id), hint, code)
-    val icon = @Composable { Icon(Icons.Filled.Share, contentDescription = title) }
+    val share = rememberShareAction(kind, id, name, detail, lat, lng) ?: return
+    val icon = @Composable { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share)) }
     Box(modifier) {
-        if (tonal) FilledTonalIconButton(onClick = { shareText(context, text, title) }) { icon() }
-        else IconButton(onClick = { shareText(context, text, title) }) { icon() }
+        if (tonal) FilledTonalIconButton(onClick = share) { icon() }
+        else IconButton(onClick = share) { icon() }
     }
 }

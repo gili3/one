@@ -59,4 +59,12 @@ class ShareLinksTest {
     @Test fun bodyKeepsNonBlankLinesInOrder() {
         assertEquals("a\nb\nc", shareBody("a", null, " ", "b", "c"))
     }
+
+    @Test fun anExperienceHasItsOwnDeepLink() {
+        assertEquals("jarrabt://experience/p1_u3", appLink(ShareKind.EXPERIENCE, "p1_u3"))
+        assertEquals("https://my-project.web.app/experience/p1_u3", shareLink("my-project.web.app", ShareKind.EXPERIENCE, "p1_u3"))
+        assertEquals(ShareTarget(ShareKind.EXPERIENCE, "p1_u3"), findShareTarget("look jarrabt://experience/p1_u3 ok"))
+        assertEquals(ShareTarget(ShareKind.EXPERIENCE, "p1_u3"), findShareTarget("https://my-project.web.app/experience/p1_u3", "my-project.web.app"))
+        assertNull(findShareTarget("jarrabt://experience/"))
+    }
 }

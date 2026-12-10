@@ -8,9 +8,13 @@ import app.jarrabt.data.EventsRepository
 import app.jarrabt.data.Experience
 import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.Place
+import app.jarrabt.data.PlaceFeedFilter
+import app.jarrabt.data.PlaceFeedItem
+import app.jarrabt.data.PlaceFeedRepository
+import app.jarrabt.data.PlaceFeedSession
+import app.jarrabt.data.forPhotoFeed
 import app.jarrabt.data.PlacesRepository
 import app.jarrabt.data.RatingsRepository
-import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -22,6 +26,19 @@ import kotlinx.coroutines.launch
 import app.jarrabt.data.zoneForCity
 import java.util.TimeZone
 
+/** One filter of the «التجارب» tab: what has been read so far and where it stands. */
+data class FeedUi(
+    val items: List<PlaceFeedItem> = emptyList(),
+    val loading: Boolean = false,
+    val end: Boolean = false,
+    val error: Boolean = false,
+    /** True once the first read finished (successfully), so an empty list means "nothing here" and not "not read yet". */
+    val loaded: Boolean = false,
+)
+
+/** How many experiences the overview previews (edit.md §3.2 أ-4). */
+const val PLACE_PREVIEW_COUNT = 3
+
 data class PlaceDetailUi(
     val loading: Boolean = true,
     val place: Place? = null,
@@ -29,15 +46,15 @@ data class PlaceDetailUi(
     /** [saved] as read when the page loaded; the shown save count adds only the user's own change on top (see [shownSaveCount]). */
     val savedWhenLoaded: Boolean = false,
     val categoryName: String = "",
-    val experiences: List<Experience> = emptyList(),
+    /** edit.md §3.2 أ-4: the newest experiences (with a photo) for the overview; empty hides that section. */
+    val preview: List<Experience> = emptyList(),
+    /** edit.md §3.2 ب: the unified feed, one state per filter (الكل | صور | تقييمات). */
+    val feeds: Map<PlaceFeedFilter, FeedUi> = emptyMap(),
     val mine: Experience? = null,
     /** S4: the user's own star rating of this place (1..5), saved at once and apart from any experience; null = not rated. */
     val myStars: Int? = null,
     val ratingSaving: Boolean = false,
     @StringRes val ratingError: Int? = null,
-    val expLoading: Boolean = false,
-    val expEnd: Boolean = false,
-    val expError: Boolean = false,
     /** The place's city zone (T30): «open now» and event times are shown on that clock, not the phone's. */
     val zone: TimeZone = TimeZone.getDefault(),
     val events: List<Event> = emptyList(),
@@ -53,6 +70,7 @@ class PlaceDetailViewModel(
     private val isGuest: Boolean,
     private val repo: PlacesRepository = PlacesRepository(),
     private val expRepo: ExperiencesRepository = ExperiencesRepository(),
+    private val feedRepo: PlaceFeedRepository = PlaceFeedRepository(),
     private val ratingsRepo: RatingsRepository = RatingsRepository(),
     private val eventsRepo: EventsRepository = EventsRepository(),
 ) : ViewModel() {
@@ -75,7 +93,9 @@ class PlaceDetailViewModel(
     }
 
     private var loadJob: Job? = null
-    private var expJob: Job? = null
+    private val feedJobs = HashMap<PlaceFeedFilter, Job>()
+    private val sessions = HashMap<PlaceFeedFilter, PlaceFeedSession>()
+    private var previewJob: Job? = null
 
     fun load() {
         loadJob?.cancel()
@@ -96,15 +116,14 @@ class PlaceDetailViewModel(
         }
     }
 
-    private var expCursor: DocumentSnapshot? = null
-
-    /** Reloads the first page of approved experiences and the user's own one (also after the form closes). */
+    /** Reloads the overview preview and the feed from the top, and the user's own experience and stars (also after the form closes). */
     fun reloadExperiences() {
-        // A page still in flight belongs to the old list: cancel it so it can neither block this reload nor be appended (U-10).
-        expJob?.cancel()
-        expCursor = null
-        _ui.update { it.copy(experiences = emptyList(), expEnd = false, expLoading = false, expError = false) }
-        loadMoreExperiences()
+        // Reads still in flight belong to the old lists: cancel them so none can be appended to the fresh ones (U-10).
+        feedJobs.values.forEach { it.cancel() }
+        feedJobs.clear()
+        sessions.clear()
+        _ui.update { it.copy(feeds = emptyMap(), preview = emptyList()) }
+        loadPreview()
         if (!isGuest) viewModelScope.launch {
             val mine = runCatching { expRepo.mine(placeId, uid) }.getOrNull()
             _ui.update { it.copy(mine = mine) }
@@ -189,23 +208,51 @@ class PlaceDetailViewModel(
         loadEvents()
     }
 
-    fun loadMoreExperiences() {
-        val s = _ui.value
-        if (s.expLoading || s.expEnd) return
-        expJob = viewModelScope.launch {
-            _ui.update { it.copy(expLoading = true, expError = false) }
+    /** The newest approved experiences with a photo, three of them, for the overview (a few extra are read: blocked authors are removed on screen). */
+    private fun loadPreview() {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
             try {
-                val page = expRepo.forPlace(placeId, expCursor)
-                expCursor = page.cursor
-                _ui.update { it.copy(experiences = it.experiences + page.items, expLoading = false, expEnd = page.endReached) }
+                val list = expRepo.latestForPlace(placeId, limit = (PLACE_PREVIEW_COUNT * 3).toLong()).forPhotoFeed()
+                _ui.update { it.copy(preview = list) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ErrorReason.record("place.experiences", e)
-                _ui.update { it.copy(expLoading = false, expError = true) }
+                ErrorReason.record("place.preview", e) // the section simply stays hidden; the feed tab has its own error and retry
             }
         }
     }
+
+    /**
+     * Reads the next batch of the feed for [filter] (edit.md §8, merged by the repository with stable cursors). Does nothing while a
+     * read runs or after the end; after a failure it waits for [retryFeed] so a dead connection cannot loop.
+     */
+    fun loadFeed(filter: PlaceFeedFilter, manual: Boolean = false) {
+        val cur = _ui.value.feeds[filter] ?: FeedUi()
+        if (cur.loading || cur.end) return
+        if (cur.error && !manual) return
+        val session = sessions.getOrPut(filter) { PlaceFeedSession(placeId, filter) }
+        setFeed(filter) { it.copy(loading = true, error = false) }
+        feedJobs[filter] = viewModelScope.launch {
+            try {
+                val page = feedRepo.next(session)
+                setFeed(filter) { f ->
+                    val known = f.items.mapTo(HashSet()) { it.key }
+                    f.copy(items = f.items + page.items.filter { it.key !in known }, loading = false, end = page.endReached, loaded = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ErrorReason.record("place.feed", e)
+                setFeed(filter) { it.copy(loading = false, error = true) }
+            }
+        }
+    }
+
+    fun retryFeed(filter: PlaceFeedFilter) = loadFeed(filter, manual = true)
+
+    private fun setFeed(filter: PlaceFeedFilter, change: (FeedUi) -> FeedUi) =
+        _ui.update { it.copy(feeds = it.feeds + (filter to change(it.feeds[filter] ?: FeedUi()))) }
 
     fun toggleSaved() {
         if (isGuest) { _ui.update { it.copy(error = R.string.guest_cant_save) }; return }

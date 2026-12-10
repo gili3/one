@@ -59,6 +59,28 @@ class PlacesRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    /**
+     * edit.md §2.2: rated places of a city, best first. Reads the [limit] best averages (index status+cityId+ratingAvg) and ranks them
+     * with [rankTopRated] (Bayesian, unrated places dropped), so the order is the one the home strip shows.
+     */
+    suspend fun topRated(cityId: String, limit: Long = HOME_LIST_CAP): List<Place> =
+        rankTopRated(
+            db.collection("places").whereEqualTo("status", "active").whereEqualTo("cityId", cityId)
+                .orderBy("ratingAvg", Query.Direction.DESCENDING).limit(limit)
+                .get().await().documents.mapNotNull { it.toPlace() },
+        )
+
+    /**
+     * edit.md §2.3: places that have no ratings yet, newest first. Reads the [limit] newest places (index status+cityId+createdAt) and
+     * keeps the unrated ones, so a rated place never shows here and the order is simply the date added.
+     */
+    suspend fun newPlaces(cityId: String, limit: Long = HOME_LIST_CAP): List<Place> =
+        selectNewPlaces(
+            db.collection("places").whereEqualTo("status", "active").whereEqualTo("cityId", cityId)
+                .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit)
+                .get().await().documents.mapNotNull { it.toPlace() },
+        )
+
     /** All active places of a city for the map (capped; markers are clustered client-side). */
     suspend fun mapPlaces(cityId: String, categoryId: String?, limit: Long = 300): List<Place> {
         val key = "$cityId|${categoryId.orEmpty()}|$limit"

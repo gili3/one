@@ -31,6 +31,6 @@ test('T24: firebase.json serves .well-known and rewrites shared links to the lan
   const cfg = JSON.parse(readFileSync('firebase.json', 'utf8')).hosting;
   assert.ok(!cfg.ignore.includes('**/.*'), 'the default dot-file ignore would drop .well-known');
   const sources = cfg.rewrites.map((r) => r.source);
-  assert.ok(sources.includes('/place/**') && sources.includes('/event/**'));
+  assert.ok(sources.includes('/place/**') && sources.includes('/event/**') && sources.includes('/experience/**'));
   for (const r of cfg.rewrites) assert.equal(r.destination, '/share.html');
 });

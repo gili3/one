@@ -136,6 +136,17 @@ service cloud.firestore {
         allow delete: if isOwner(uid);
       }
 
+      // edit.md §4 «حفظ التجربة»: a private bookmark of an approved experience, apart from the place favourites (savedPlaces).
+      match /savedExperiences/{experienceId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && verified() && canWrite()
+          && request.resource.data.keys().hasOnly(['experienceId', 'createdAt'])
+          && request.resource.data.experienceId == experienceId
+          && request.resource.data.createdAt == request.time
+          && get(/databases/$(database)/documents/experiences/$(experienceId)).data.status == 'approved';
+        allow delete: if isOwner(uid);
+      }
+
       // T28-2 «مهتم»: the owner marks interest in a published event; `events.interestedCount` is kept by a function (onEventInterestWritten).
       match /interestedEvents/{eventId} {
         allow read: if isOwner(uid);
@@ -345,9 +356,11 @@ service cloud.firestore {
     // so the rate limit is what stands against inflating a place with scripted writes. Only the owner (and moderators, to read) touch it.
     function validRatingStars(d) { return d.rating is int && d.rating >= 1 && d.rating <= 5; }
     match /ratings/{ratingId} {
-      allow get: if signedIn() && (ratingId.matches('.+_' + request.auth.uid) || hasPerm('experiences.moderate'));
-      // Rules are not filters: the query must carry userId == uid (the profile count, «تقييماتي»).
-      allow list: if signedIn() && (resource.data.userId == request.auth.uid || hasPerm('experiences.moderate'));
+      // edit.md §8: the ratings of a place are shown to every signed-in user (the place page feed: stars and a rating line per user).
+      allow get: if signedIn();
+      // Own ratings (the profile count, «تقييماتي») and moderators without a bound; everyone else only with a page limit of 50, so the
+      // collection cannot be pulled in one unbounded read.
+      allow list: if signedIn() && (resource.data.userId == request.auth.uid || hasPerm('experiences.moderate') || request.query.limit <= 50);
       allow create: if verified() && canWrite()
         && request.resource.data.keys().hasOnly(['userId', 'placeId', 'rating', 'createdAt', 'updatedAt'])
         && request.resource.data.keys().hasAll(['userId', 'placeId', 'rating', 'createdAt', 'updatedAt'])
@@ -405,7 +418,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ---------- likes (id = experienceId_uid) ----------
+    // ---------- likes (id = experienceId_uid: the id IS the UNIQUE (user, experience) constraint of edit.md §6; createdAt = basis of the 30-day ranking) ----------
     match /likes/{likeId} {
       allow read: if signedIn() && likeId.matches('.+_' + request.auth.uid);
       allow create: if verified() && canWrite()
@@ -413,9 +426,18 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && likeId == request.resource.data.experienceId + '_' + request.auth.uid
         && request.resource.data.createdAt == request.time
+        // edit.md §6: nobody likes their own experience (it would count for nothing in the ranking anyway; the rule keeps the data clean).
+        && experienceAuthor(request.resource.data.experienceId) != request.auth.uid
         && !blockedEitherWay(request.auth.uid, experienceAuthor(request.resource.data.experienceId))
         && limitBumped(request.auth.uid, 'likes', likeId);
       allow delete: if signedIn() && likeId.matches('.+_' + request.auth.uid);
+    }
+
+    // ---------- explore (edit.md §5.5) ----------
+    // The Explore order is computed by the `refreshExplore` function every 10 minutes and stored here; apps only read it.
+    match /explore/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     // ---------- helpful (batch 6: «مفيد») ----------

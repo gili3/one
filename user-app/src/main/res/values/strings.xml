@@ -3,7 +3,7 @@
     <!-- Temporary name: change here only. -->
     <string name="app_name">Locway</string>
     <string name="tab_home">الرئيسية</string>
-    <string name="tab_discover">بحث</string>
+    <string name="tab_discover">استكشف</string>
     <string name="tab_saved">المفضلة</string>
     <string name="tab_map">استكشاف</string>
     <string name="tab_account">حسابي</string>
@@ -459,4 +459,39 @@
     <string name="place_hours_show">عرض الأسبوع كاملًا</string>
     <string name="place_hours_hide">إخفاء</string>
     <string name="place_contact_title">العنوان والتواصل</string>
+    <!-- edit.md §4: experience detail screen -->
+    <string name="share_experience_label">تجربة في %1$s</string>
+    <string name="exp_detail_unavailable">هذه التجربة غير متاحة</string>
+    <string name="exp_detail_posted">نُشرت في %1$s</string>
+    <string name="exp_save">حفظ التجربة</string>
+    <string name="exp_unsave">إزالة التجربة من المحفوظات</string>
+    <string name="exp_photo_n">صورة التجربة %1$d</string>
+    <!-- edit.md §2: home sections and «عرض الكل» lists -->
+    <string name="view_all">عرض الكل</string>
+    <string name="home_new_places">أماكن جديدة</string>
+    <string name="home_new_badge">جديد</string>
+    <string name="event_details">التفاصيل</string>
+    <string name="viewall_latest_empty">لا توجد تجارب بعد</string>
+    <string name="viewall_top_empty">لا توجد أماكن مقيَّمة بعد</string>
+    <string name="viewall_new_empty">لا توجد أماكن جديدة حالياً</string>
+    <!-- edit.md §3: place page, two tabs and the unified feed -->
+    <string name="tab_experiences_count">التجارب (%1$d)</string>
+    <string name="place_rating_open">عرض التقييمات</string>
+    <string name="btn_location">الموقع</string>
+    <string name="place_show_all_experiences">عرض كل التجارب</string>
+    <string name="feed_filter_all">الكل</string>
+    <string name="feed_filter_media">صور</string>
+    <string name="feed_filter_ratings">تقييمات</string>
+    <string name="feed_empty_all">لا توجد تجارب أو تقييمات بعد. كن أول من يشارك تجربة.</string>
+    <string name="feed_empty_media">لا توجد تجارب بصور بعد. كن أول من يشارك تجربة.</string>
+    <string name="feed_empty_ratings">لا توجد تقييمات بعد. كن أول من يقيّم هذا المكان.</string>
+    <string name="feed_first_experience">كن أول من يشارك تجربة</string>
+    <string name="feed_rate_place">قيّم المكان</string>
+    <string name="feed_unknown_user">مستخدم</string>
+    <!-- edit.md §5: Explore -->
+    <string name="discover_explore">استكشاف</string>
+    <string name="discover_search">بحث</string>
+    <string name="explore_sort_top">الأكثر إعجاباً</string>
+    <string name="explore_sort_latest">الأحدث</string>
+    <string name="explore_empty">لا توجد تجارب للاستكشاف بعد</string>
 </resources>

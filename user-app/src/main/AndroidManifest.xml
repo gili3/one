@@ -41,13 +41,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- T24: the `jarrabt://place/<id>` and `jarrabt://event/<id>` codes of shared messages (no website needed). -->
+            <!-- T24: the `jarrabt://place/<id>`, `jarrabt://event/<id>` and `jarrabt://experience/<id>` codes of shared messages (no website needed). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="jarrabt" android:host="place" />
                 <data android:scheme="jarrabt" android:host="event" />
+                <data android:scheme="jarrabt" android:host="experience" />
             </intent-filter>
             <!-- Optional (only verifies when LINK_HOST is set and hosting is deployed): App Links for shared places and events. Verified through https://<LINK_HOST>/.well-known/assetlinks.json (docs/SECRETS.md). -->
             <intent-filter android:autoVerify="true">
@@ -57,6 +58,7 @@
                 <data android:scheme="https" android:host="${LINK_HOST}" />
                 <data android:pathPrefix="/place/" />
                 <data android:pathPrefix="/event/" />
+                <data android:pathPrefix="/experience/" />
             </intent-filter>
         </activity>
     </application>

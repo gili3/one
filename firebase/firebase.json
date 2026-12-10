@@ -22,6 +22,10 @@
       {
         "source": "/event/**",
         "destination": "/share.html"
+      },
+      {
+        "source": "/experience/**",
+        "destination": "/share.html"
       }
     ]
   },

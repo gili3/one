@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
@@ -32,7 +31,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,7 +45,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.jarrabt.core.designsystem.jarrabtGradient
 import app.jarrabt.data.Event
-import app.jarrabt.data.Experience
 import app.jarrabt.data.forPhotoFeed
 import app.jarrabt.data.formatEventStart
 import app.jarrabt.data.splitOngoing
@@ -56,7 +53,11 @@ import java.util.Locale
 import java.util.TimeZone
 import app.jarrabt.data.zoneForCity
 
-/** Home tab (design page 1: الرئيسية). Greeting, search entry, nearby places (location), upcoming events, top-rated places. */
+/**
+ * Home tab (edit.md §2). Greeting, search entry, nearby places (location), then the four sections: newest experiences, top-rated places,
+ * new places, upcoming events. A section with nothing to show is not drawn (no empty headings, no invented ranking or stars); every
+ * «عرض الكل» opens the full list of its section.
+ */
 @Composable
 fun HomeScreen(
     userName: String,
@@ -66,6 +67,9 @@ fun HomeScreen(
     /** Opens the notifications inbox; null (guests) hides the bell. */
     onNotifications: (() -> Unit)? = null,
     unread: Int = 0,
+    onOpenExperience: (String) -> Unit = {},
+    /** Opens the full list of a section; the second value is the city the home is showing (used by the two place lists). */
+    onViewAll: (HomeList, String?) -> Unit = { _, _ -> },
     vm: HomeViewModel = viewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -74,19 +78,8 @@ fun HomeScreen(
     // Already allowed earlier: fetch silently. Never prompts on its own; the user taps the card for that.
     LaunchedEffect(Unit) { if (ui.nearby == null) location.locateIfAllowed() }
 
-    // Endless list: when the last items come into view the next page of top-rated places is read.
-    val listState = rememberLazyListState()
-    val nearEnd by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
-        }
-    }
-    LaunchedEffect(nearEnd, ui.top.size, ui.loading, ui.loadingMore, ui.topEndReached) { if (nearEnd) vm.loadMore() }
-
     RefreshBox(loading = ui.loading, onRefresh = vm::load, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(SectionGap)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -114,66 +107,93 @@ fun HomeScreen(
                 }
             }
 
-            item { Text(stringResource(R.string.home_nearby), style = MaterialTheme.typography.titleMedium) }
-            item {
-                val nearby = ui.nearby
-                when {
-                    ui.nearbyLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    ui.nearbyFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LoadErrorText("home.nearby")
-                        OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
-                    }
-                    nearby == null -> NeedLocationCard(onAllow = location.ask)
-                    nearby.isEmpty() -> Text(stringResource(R.string.home_nearby_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(nearby, key = { it.place.id }) { n ->
-                            NearbyCard(n, ui.categoryNames[n.place.categoryId], onClick = { onOpen(n.place.id) })
+            // Nearby: the permission card and loading / error states stay; an empty result draws nothing (no empty section).
+            val nearby = ui.nearby
+            if (!(nearby != null && nearby.isEmpty() && !ui.nearbyLoading && !ui.nearbyFailed)) {
+                item(key = "nearby") {
+                    Column(verticalArrangement = Arrangement.spacedBy(SectionContentGap)) {
+                        SectionHeader(stringResource(R.string.home_nearby))
+                        when {
+                            ui.nearbyLoading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                            ui.nearbyFailed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LoadErrorText("home.nearby")
+                                OutlinedButton(onClick = vm::loadNearby) { Text(stringResource(R.string.retry)) }
+                            }
+                            nearby == null -> NeedLocationCard(onAllow = location.ask)
+                            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(nearby, key = { it.place.id }) { n ->
+                                    NearbyCard(n, ui.categoryNames[n.place.categoryId], onClick = { onOpen(n.place.id) })
+                                }
+                            }
                         }
                     }
                 }
             }
 
+            // 2.1 Newest experiences (blocked authors removed; only experiences with a photo, S6).
+            val latest = ui.latest.filter { it.userId !in blocked }.forPhotoFeed().take(HOME_LATEST_SHOWN)
+            if (latest.isNotEmpty()) item(key = "latest") {
+                Column(verticalArrangement = Arrangement.spacedBy(SectionContentGap)) {
+                    SectionHeader(stringResource(R.string.home_latest), onViewAll = { onViewAll(HomeList.LATEST, ui.cityId) })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(latest, key = { it.id }) { e ->
+                            ExperienceCardSquare(e, onOpen = { onOpenExperience(e.id) }, onOpenPlace = { onOpen(e.placeId) })
+                        }
+                    }
+                }
+            } else if (ui.latestFailed) item(key = "latest_failed") {
+                Column(verticalArrangement = Arrangement.spacedBy(SectionContentGap)) {
+                    SectionHeader(stringResource(R.string.home_latest))
+                    LoadErrorText("home.latest")
+                    OutlinedButton(onClick = vm::loadLatest) { Text(stringResource(R.string.retry)) }
+                }
+            }
+
+            // 2.2 Top rated: only places with real ratings, ranked by the Bayesian average.
+            if (ui.top.isNotEmpty()) item(key = "top") {
+                Column(verticalArrangement = Arrangement.spacedBy(SectionContentGap)) {
+                    SectionHeader(stringResource(R.string.home_top), onViewAll = { onViewAll(HomeList.TOP_RATED, ui.cityId) })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(ui.top, key = { it.id }) { place ->
+                            PlaceCardWide(place, ui.categoryNames[place.categoryId], showRating = true, onClick = { onOpen(place.id) })
+                        }
+                    }
+                }
+            }
+
+            // 2.3 New places: no ratings yet, newest first, no stars.
+            if (ui.newPlaces.isNotEmpty()) item(key = "new_places") {
+                Column(verticalArrangement = Arrangement.spacedBy(SectionContentGap)) {
+                    SectionHeader(stringResource(R.string.home_new_places), onViewAll = { onViewAll(HomeList.NEW_PLACES, ui.cityId) })
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(ui.newPlaces, key = { it.id }) { place ->
+                            PlaceCardWide(place, ui.categoryNames[place.categoryId], showRating = false, onClick = { onOpen(place.id) })
+                        }
+                    }
+                }
+            }
+
+            // 2.4 Events: current design plus a «التفاصيل» button; no empty text, the section hides when there is nothing.
             val (ongoing, comingUp) = splitOngoing(ui.events, System.currentTimeMillis(), zoneForCity(ui.cities, ui.cityId))
             if (ongoing.isNotEmpty()) {
-                item(key = "events_ongoing_title") { Text(stringResource(R.string.home_events_ongoing), style = MaterialTheme.typography.titleMedium) }
-                items(ongoing, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
+                item(key = "events_ongoing_title") { SectionHeader(stringResource(R.string.home_events_ongoing)) }
+                items(ongoing, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }, showDetails = true) }
             }
-            item(key = "events_title") { Text(stringResource(R.string.home_events), style = MaterialTheme.typography.titleMedium) }
             when {
                 ui.eventsLoading -> item(key = "events_loading") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
                 ui.eventsFailed -> item(key = "events_failed") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeader(stringResource(R.string.home_events))
                         LoadErrorText("home.events")
                         OutlinedButton(onClick = vm::retryEvents) { Text(stringResource(R.string.retry)) }
                     }
                 }
-                comingUp.isEmpty() -> item(key = "events_empty") {
-                    Text(stringResource(R.string.home_events_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                else -> items(comingUp, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }) }
-            }
-
-            // Batch 5: the newest experiences, without blocked authors. Nothing is drawn while empty so a quiet start adds no empty heading.
-            val latest = ui.latest.filter { it.userId !in blocked }.forPhotoFeed().take(HOME_LATEST_SHOWN) // S6: only experiences with a photo
-            if (latest.isNotEmpty() || ui.latestFailed) item(key = "latest_title") { Text(stringResource(R.string.home_latest), style = MaterialTheme.typography.titleMedium) }
-            when {
-                ui.latestFailed && latest.isEmpty() -> item(key = "latest_failed") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LoadErrorText("home.latest")
-                        OutlinedButton(onClick = vm::loadLatest) { Text(stringResource(R.string.retry)) }
-                    }
-                }
-                latest.isNotEmpty() -> item(key = "latest_row") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(latest, key = { it.id }) { e -> LatestExperienceCard(e, onClick = { onOpen(e.placeId) }) }
-                    }
+                comingUp.isNotEmpty() -> {
+                    item(key = "events_title") { SectionHeader(stringResource(R.string.home_events)) }
+                    items(comingUp, key = { "event_" + it.id }) { event -> EventCard(event, zoneForCity(ui.cities, event.cityId), onClick = { onOpenEvent(event.id) }, showDetails = true) }
                 }
             }
 
-            item { Text(stringResource(R.string.home_top), style = MaterialTheme.typography.titleMedium) }
-            items(ui.top, key = { it.id }) { place ->
-                PlaceCard(place, ui.categoryNames[place.categoryId], onClick = { onOpen(place.id) })
-            }
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
@@ -182,12 +202,6 @@ fun HomeScreen(
                             LoadErrorText("home.load")
                             OutlinedButton(onClick = vm::retry) { Text(stringResource(R.string.retry)) }
                         }
-                        ui.loadingMore -> CircularProgressIndicator()
-                        ui.loadMoreFailed -> {
-                            LoadErrorText("home.more")
-                            OutlinedButton(onClick = { vm.loadMore(manual = true) }) { Text(stringResource(R.string.retry)) }
-                        }
-                        ui.top.isEmpty() -> Text(stringResource(R.string.empty_places))
                     }
                 }
             }
@@ -243,7 +257,7 @@ private fun NeedLocationCard(onAllow: () -> Unit) {
 
 /** Upcoming-event row: cover (or the brand gradient with the first letter), title, start line, location. */
 @Composable
-internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit) {
+internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit, showDetails: Boolean = false) {
     val whenText = remember(event.startsAtMillis, zone) { formatEventStart(event.startsAtMillis, zone, Locale.getDefault()) }
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -261,6 +275,8 @@ internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit) {
                 Text(event.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(whenText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Text(event.locationText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // edit.md §2.4: the whole card opens the event; the button only makes that visible.
+                if (showDetails) androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.event_details)) }
             }
         }
     }
@@ -268,24 +284,6 @@ internal fun EventCard(event: Event, zone: TimeZone, onClick: () -> Unit) {
 
 /** How many of the newest experiences the home strip shows (after blocked authors are removed). */
 private const val HOME_LATEST_SHOWN = 8
-
-/** Compact card of one experience: first photo (the feed only holds experiences with one, S6), place name, stars, author and the start of the text. Opens the place. */
-@Composable
-private fun LatestExperienceCard(e: Experience, onClick: () -> Unit) {
-    Card(Modifier.width(260.dp).clickable(onClick = onClick)) {
-        Column {
-            e.photos.firstOrNull()?.let { url ->
-                AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(110.dp))
-            }
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(e.placeName.ifBlank { stringResource(R.string.myexp_place_unknown) }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Stars(e.rating, size = 16)
-                Text(e.userName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (e.text.isNotBlank()) Text(e.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
 
 /** Pill-shaped fake search field; tapping it opens the search tab. */
 @Composable

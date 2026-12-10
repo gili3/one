@@ -125,6 +125,18 @@ class SavedRepository(private val db: FirebaseFirestore) {
         else ref.delete().await()
     }
 
+    // ---------------- saved experiences (edit.md §4) ----------------
+
+    suspend fun isExperienceSaved(uid: String, experienceId: String): Boolean =
+        user(uid).collection("savedExperiences").document(experienceId).get().await().exists()
+
+    suspend fun setExperienceSaved(uid: String, experienceId: String, saved: Boolean) {
+        val ref = user(uid).collection("savedExperiences").document(experienceId)
+        // Already saved (e.g. from another device): done. A second `set` would count as an update, which the rules refuse.
+        if (saved) { if (!ref.get().await().exists()) ref.set(mapOf("experienceId" to experienceId, "createdAt" to FieldValue.serverTimestamp())).await() }
+        else ref.delete().await()
+    }
+
     // ---------------- event interest (T28-2) ----------------
 
     suspend fun isEventInterested(uid: String, eventId: String): Boolean =

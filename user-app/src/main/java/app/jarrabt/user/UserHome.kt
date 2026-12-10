@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.jarrabt.auth.AuthState
 import app.jarrabt.auth.AuthViewModel
 import app.jarrabt.data.ShareKind
@@ -61,11 +62,13 @@ fun UserHome(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarg
 @Composable
 private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, link: ShareTarget?, onLinkConsumed: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // The second tab holds Explore (edit.md §5) and the search; 0 = Explore, 1 = search. The home search box opens the search.
+    var discoverMode by rememberSaveable { mutableIntStateOf(0) }
     var openPlace by rememberSaveable { mutableStateOf<String?>(null) }
     var writeFor by rememberSaveable { mutableStateOf<String?>(null) }
     // T28-5: set when the experience form was opened from an event: its id and title (separated by a tab, which saves as one string).
     var writeEvent by rememberSaveable { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.remember(session.uid) { BlockList.switchTo(session.uid); session.uid } // before anything is drawn: never another account's list (U-01); returns the uid, not Unit (RememberReturnType)
+    androidx.compose.runtime.remember(session.uid) { BlockList.switchTo(session.uid); LikeStore.switchTo(session.uid); session.uid } // before anything is drawn: never another account's list (U-01); returns the uid, not Unit (RememberReturnType)
     androidx.compose.runtime.LaunchedEffect(session.uid) { if (!session.isGuest) BlockList.load(session.uid) }
     // T25: registers this device for the account's notifications and follows the events topics (failures are retried at the next start).
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -73,6 +76,11 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
     var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    // edit.md §4: the experience detail; it is drawn above the place page (or the home) it was opened from, so back returns there.
+    var openExperience by rememberSaveable { mutableStateOf<String?>(null) }
+    // edit.md §2.5: the open «عرض الكل» list of the home screen (a HomeList name) and the city the home was showing.
+    var viewAll by rememberSaveable { mutableStateOf<String?>(null) }
+    var viewAllCity by rememberSaveable { mutableStateOf<String?>(null) }
     var editOpen by rememberSaveable { mutableStateOf(false) }
     // «الإعدادات»: حسابي ← إعدادات ← شاشة فرعية. The sub-screens below take precedence, so back from one returns here.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -89,9 +97,11 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
         if (link == null) return@LaunchedEffect
         editOpen = false; blockedOpen = false; settingsOpen = false; suggestOpen = false; mineOpen = false; notifsOpen = false; myExpOpen = false
         writeFor = null; ratingsFor = null; commentsFor = null
+        openExperience = null; viewAll = null
         when (link.kind) {
             ShareKind.PLACE -> { openEvent = null; openPlace = link.id }
             ShareKind.EVENT -> { openPlace = null; openEvent = link.id }
+            ShareKind.EXPERIENCE -> { openPlace = null; openEvent = null; openExperience = link.id }
         }
         onLinkConsumed()
     }
@@ -105,9 +115,11 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
             session = session, onBack = { notifsOpen = false },
             onOpen = { kind, id ->
                 notifsOpen = false
+                openExperience = null; viewAll = null
                 when (kind) {
                     ShareKind.PLACE -> { openEvent = null; openPlace = id }
                     ShareKind.EVENT -> { openPlace = null; openEvent = id }
+                    ShareKind.EXPERIENCE -> { openPlace = null; openEvent = null; openExperience = id }
                 }
             },
         )
@@ -137,9 +149,11 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
     BackHandler(enabled = commentsFor != null) { commentsFor = null }
     BackHandler(enabled = ratingsFor != null && commentsFor == null) { ratingsFor = null }
     BackHandler(enabled = writeFor != null && commentsFor == null && ratingsFor == null) { writeFor = null }
-    BackHandler(enabled = openPlace != null && writeFor == null && commentsFor == null && ratingsFor == null) { openPlace = null }
+    BackHandler(enabled = openExperience != null && commentsFor == null) { openExperience = null }
+    BackHandler(enabled = openPlace != null && openExperience == null && writeFor == null && commentsFor == null && ratingsFor == null) { openPlace = null }
     // An event detail closes after the place it may have opened (place screens take precedence below).
-    BackHandler(enabled = openEvent != null && openPlace == null && writeFor == null && commentsFor == null && ratingsFor == null) { openEvent = null }
+    BackHandler(enabled = viewAll != null && openPlace == null && openExperience == null && openEvent == null && commentsFor == null && ratingsFor == null && writeFor == null) { viewAll = null }
+    BackHandler(enabled = openEvent != null && openPlace == null && openExperience == null && writeFor == null && commentsFor == null && ratingsFor == null) { openEvent = null }
 
     val commentsId = commentsFor
     if (commentsId != null) {
@@ -149,7 +163,7 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
 
     val ratingsId = ratingsFor
     if (ratingsId != null) {
-        RatingsScreen(placeId = ratingsId, session = session, onBack = { ratingsFor = null }, onOpenComments = { commentsFor = it })
+        RatingsScreen(placeId = ratingsId, session = session, onBack = { ratingsFor = null }, onOpenComments = { commentsFor = it }, onOpenExperience = { openExperience = it })
         return
     }
 
@@ -162,11 +176,20 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
         )
         return
     }
+    val experienceId = openExperience
+    if (experienceId != null) {
+        ExperienceDetailScreen(
+            experienceId = experienceId, session = session, onBack = { openExperience = null },
+            // The place is opened from the detail: the detail closes, the place shows (back from it returns to where the detail was opened).
+            onOpenPlace = { openExperience = null; openPlace = it }, onOpenComments = { commentsFor = it },
+        )
+        return
+    }
     val openId = openPlace
     if (openId != null) {
         Scaffold(
             bottomBar = {
-                UserNavBar(selected = tab, onSelect = { tab = it; openPlace = null; openEvent = null; settingsOpen = false })
+                UserNavBar(selected = tab, onSelect = { tab = it; openPlace = null; openEvent = null; settingsOpen = false; viewAll = null })
             },
         ) { padding ->
             PlaceDetailScreen(
@@ -174,7 +197,7 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
                 onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it }, onOpenRatings = { ratingsFor = openId },
                 // The event screen links back to the place, so the place is closed rather than stacked under it.
                 onOpenEvent = { openPlace = null; openEvent = it },
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.padding(padding), onOpenExperience = { openExperience = it },
             )
         }
         return
@@ -184,6 +207,20 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
         EventDetailScreen(eventId = eventId, session = session, onBack = { openEvent = null }, onOpenPlace = { openPlace = it },
             onShareExperience = { placeId, evId, title -> writeEvent = evId + '\t' + title; writeFor = placeId },
         )
+        return
+    }
+
+    // «عرض الكل»: drawn below the place / experience / event it opens, so back from those returns to the list.
+    val listKind = viewAll?.let { name -> HomeList.entries.firstOrNull { it.name == name } }
+    if (listKind != null) {
+        Scaffold(bottomBar = { UserNavBar(selected = tab, onSelect = { tab = it; viewAll = null }) }) { padding ->
+            Box(Modifier.padding(padding)) {
+                when (listKind) {
+                    HomeList.LATEST -> LatestExperiencesScreen(onBack = { viewAll = null }, onOpenExperience = { openExperience = it }, onOpenPlace = { openPlace = it })
+                    else -> HomePlacesListScreen(listKind, viewAllCity, onBack = { viewAll = null }, onOpenPlace = { openPlace = it })
+                }
+            }
+        }
         return
     }
 
@@ -210,13 +247,25 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { tab = 1 }, onOpenEvent = { openEvent = it },
+                0 -> HomeScreen(userName = if (session.isGuest) "" else session.displayName, onOpen = { openPlace = it }, onSearch = { discoverMode = 1; tab = 1 }, onOpenEvent = { openEvent = it },
+                    onOpenExperience = { openExperience = it }, onViewAll = { kind, city -> viewAllCity = city; viewAll = kind.name },
                     onNotifications = if (session.isGuest) null else ({ notifsOpen = true }), unread = unread)
-                1 -> SearchScreen(
-                    onOpen = { openPlace = it }, onOpenEvent = { openEvent = it },
-                    historyOwner = session.uid,
-                    onSuggest = if (session.isGuest) null else ({ suggestOpen = true }),
-                )
+                1 -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        app.jarrabt.core.designsystem.BrandChip(selected = discoverMode == 0, label = stringResource(R.string.discover_explore), onClick = { discoverMode = 0 }, compact = true)
+                        app.jarrabt.core.designsystem.BrandChip(selected = discoverMode == 1, label = stringResource(R.string.discover_search), onClick = { discoverMode = 1 }, compact = true)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        if (discoverMode == 0) ExploreScreen(session = session, onOpenExperience = { openExperience = it }, onOpenPlace = { openPlace = it })
+                        else SearchScreen(
+                            onOpen = { openPlace = it }, onOpenEvent = { openEvent = it }, onOpenExperience = { openExperience = it },
+                            historyOwner = session.uid,
+                            onSuggest = if (session.isGuest) null else ({ suggestOpen = true }),
+                        )
+                    }
+                }
                 2 -> MapScreen(onOpen = { openPlace = it })
                 3 -> SavedPlacesScreen(session = session, onOpen = { openPlace = it }, onOpenEvent = { openEvent = it })
                 else -> ProfileScreen(

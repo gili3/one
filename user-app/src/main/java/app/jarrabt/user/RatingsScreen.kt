@@ -43,7 +43,7 @@ import app.jarrabt.data.ratingBars
 import java.util.Locale
 
 @Composable
-fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, onOpenComments: (String) -> Unit) {
+fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, onOpenComments: (String) -> Unit, onOpenExperience: (String) -> Unit = {}) {
     val vm: RatingsViewModel = viewModel(key = "ratings-$placeId") { RatingsViewModel(placeId) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val blocked by BlockList.ids.collectAsStateWithLifecycle()
@@ -77,7 +77,7 @@ fun RatingsScreen(placeId: String, session: AuthState.SignedIn, onBack: () -> Un
                 }
             }
             items(ui.items.filter { it.userId !in blocked }, key = { it.id }) { e ->
-                ExperienceCard(e, session, onComments = { onOpenComments(e.id) })
+                ExperienceCard(e, session, onComments = { onOpenComments(e.id) }, onOpen = { onOpenExperience(e.id) })
             }
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -84,6 +84,8 @@ import app.jarrabt.data.zoneForCity
 @Composable
 fun SearchScreen(
     onOpen: (String) -> Unit, onOpenEvent: (String) -> Unit,
+    /** A pasted experience link opens the experience detail (edit.md §4). */
+    onOpenExperience: (String) -> Unit = {},
     /** Batch 5: account whose recent searches are kept on this device; blank turns the history off. */
     historyOwner: String = "",
     /** Opens the "suggest a place" form; null for guests (they cannot write). */
@@ -133,7 +135,7 @@ fun SearchScreen(
                         // T24: a pasted share message (or its jarrabt:// code) opens the place or event instead of being searched for.
                         val shared = findShareTarget(text, BuildConfig.LINK_HOST)
                         if (shared == null) vm.setQuery(text)
-                        else { vm.setQuery(""); focus.clearFocus(); if (shared.kind == ShareKind.PLACE) onOpen(shared.id) else onOpenEvent(shared.id) }
+                        else { vm.setQuery(""); focus.clearFocus(); when (shared.kind) { ShareKind.PLACE -> onOpen(shared.id); ShareKind.EVENT -> onOpenEvent(shared.id); ShareKind.EXPERIENCE -> onOpenExperience(shared.id) } }
                     },
                     singleLine = true,
                     modifier = Modifier.weight(1f),

@@ -4,13 +4,19 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.jarrabt.data.Comment
+import app.jarrabt.data.LikeEntry
 import app.jarrabt.data.MAX_COMMENT_TEXT
 import app.jarrabt.data.SocialRepository
 import app.jarrabt.data.editedCommentText
+import app.jarrabt.data.likeIsLiked
+import app.jarrabt.data.likeShownCount
 import app.jarrabt.data.replyParentId
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -23,7 +29,13 @@ data class LikeUi(
     val baseCount: Long? = null,
     val busy: Boolean = false,
     @StringRes val error: Int? = null,
+    /** edit.md §4: the app-wide state of this experience's like (`LikeStore`); null for the «مفيد» button, which keeps the delta above. */
+    val entry: LikeEntry? = null,
 )
+
+/** The like count to show for a screen whose server data says [serverCount]: the shared state while it is fresh, else the server's number. */
+internal fun LikeUi.countFor(serverCount: Long): Long =
+    if (entry != null) likeShownCount(entry, serverCount, System.currentTimeMillis()) else shownLikeCount(serverCount, delta, baseCount)
 
 /** The count to show: the server count plus my own not-yet-counted toggle, but never my toggle twice. */
 internal fun shownLikeCount(serverCount: Long, delta: Long, baseCount: Long?): Long =
@@ -33,43 +45,32 @@ internal fun shownLikeCount(serverCount: Long, delta: Long, baseCount: Long?): L
 internal fun LikeUi.rebased(serverCount: Long): LikeUi =
     if (delta != 0L && baseCount != null && baseCount != serverCount) copy(delta = 0, baseCount = null) else this
 
-/** One per experience card: loads whether I liked it and toggles optimistically (count shown = server count + delta, see [shownLikeCount]). */
+/**
+ * One per screen that shows an experience's like button. The state itself lives in [LikeStore] (one per experience id, shared by all
+ * screens: edit.md §4), so this is only a window onto it: the optimistic flip, the rollback on failure and the count sync are the store's.
+ */
 class LikeViewModel(
     private val experienceId: String,
     private val uid: String,
     private val isGuest: Boolean,
     private val repo: SocialRepository = SocialRepository(),
 ) : ViewModel() {
-    private val _ui = MutableStateFlow(LikeUi())
-    val ui: StateFlow<LikeUi> = _ui.asStateFlow()
+    private val error = MutableStateFlow<Int?>(null)
+
+    private fun uiOf(entry: LikeEntry?, err: Int?) = LikeUi(liked = likeIsLiked(entry), busy = entry?.pending ?: false, error = err, entry = entry)
+
+    val ui: StateFlow<LikeUi> = combine(LikeStore.book, error) { book, err -> uiOf(book[experienceId], err) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, uiOf(LikeStore.book.value[experienceId], null))
 
     init {
-        if (!isGuest) viewModelScope.launch {
-            val liked = runCatching { repo.isLiked(experienceId, uid) }.getOrDefault(false)
-            _ui.update { it.copy(liked = liked) }
-        }
+        if (!isGuest) LikeStore.loadLiked(experienceId, uid, repo)
     }
 
-    /** [serverCount] is the like count the card shows right now (what the server last said). */
+    /** [serverCount] is the like count the screen shows right now (what its own data last said). */
     fun toggle(serverCount: Long) {
-        if (isGuest) { _ui.update { it.copy(error = R.string.like_guest) }; return }
-        val s = _ui.value
-        if (s.busy) return
-        val target = !s.liked
-        _ui.update {
-            val r = it.rebased(serverCount)
-            r.copy(liked = target, delta = r.delta + if (target) 1 else -1, baseCount = r.baseCount ?: serverCount, busy = true, error = null)
-        }
-        viewModelScope.launch {
-            try {
-                repo.setLiked(experienceId, uid, target)
-                _ui.update { it.copy(busy = false) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _ui.update { it.copy(liked = !target, delta = it.delta + if (target) -1 else 1, busy = false, error = actionErrorFor(e)) }
-            }
-        }
+        if (isGuest) { error.value = R.string.like_guest; return }
+        error.value = null
+        LikeStore.toggle(experienceId, uid, serverCount, repo) { e -> error.value = actionErrorFor(e) }
     }
 }
 

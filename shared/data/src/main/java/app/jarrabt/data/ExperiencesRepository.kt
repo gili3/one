@@ -89,6 +89,10 @@ class ExperiencesRepository(
             .sortedByDescending { it.createdAtMillis }
     }
 
+    /** One experience by id (the detail screen and deep links); null when it does not exist. The rules refuse another user's unapproved one. */
+    suspend fun get(experienceId: String): Experience? =
+        col.document(experienceId).get().await().takeIf { it.exists() }?.toExperience()
+
     /** The signed-in user's own experience (any status), or null. */
     suspend fun mine(placeId: String, uid: String): Experience? =
         col.document("${placeId}_$uid").get().await().takeIf { it.exists() }?.toExperience()

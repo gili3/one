@@ -1,7 +1,7 @@
 package app.jarrabt.data
 
-/** What a shared link points at (T24). Only places and events can be shared. */
-enum class ShareKind(val segment: String) { PLACE("place"), EVENT("event") }
+/** What a shared link points at (T24; EXPERIENCE: edit.md §4, a deep link per experience). */
+enum class ShareKind(val segment: String) { PLACE("place"), EVENT("event"), EXPERIENCE("experience") }
 
 data class ShareTarget(val kind: ShareKind, val id: String)
 
@@ -17,19 +17,19 @@ fun shareLink(host: String, kind: ShareKind, id: String): String? =
     if (isValidLinkHost(host) && SHARE_ID_RE.matches(id)) "https://$host/${kind.segment}/$id" else null
 
 /**
- * T24 (no website needed): the code a shared message carries, `jarrabt://place/<id>` or `jarrabt://event/<id>`.
+ * T24 (no website needed): the code a shared message carries, `jarrabt://place/<id>`, `jarrabt://event/<id>` or `jarrabt://experience/<id>`.
  * Anyone with the app opens it by tapping it (where the messenger makes it tappable) or by pasting the message into the app's search box.
  */
 fun appLink(kind: ShareKind, id: String): String? = if (SHARE_ID_RE.matches(id)) "jarrabt://${kind.segment}/$id" else null
 
-private val APP_LINK_RE = Regex("jarrabt://(place|event)/([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])")
+private val APP_LINK_RE = Regex("jarrabt://(place|event|experience)/([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])")
 
 /**
  * Finds a shared place or event inside any text (a whole pasted message, a bare link): the first `jarrabt://` code, or, when the
  * project's website host [linkHost] is configured, the first `https://<linkHost>/place|event/<id>` link. Null when there is none.
  */
 fun findShareTarget(text: String, linkHost: String = ""): ShareTarget? {
-    val web = if (isValidLinkHost(linkHost)) Regex("https://${Regex.escape(linkHost)}/(place|event)/([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])", RegexOption.IGNORE_CASE) else null
+    val web = if (isValidLinkHost(linkHost)) Regex("https://${Regex.escape(linkHost)}/(place|event|experience)/([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])", RegexOption.IGNORE_CASE) else null
     val hits = listOfNotNull(APP_LINK_RE.find(text), web?.find(text)).minByOrNull { it.range.first } ?: return null
     val kind = ShareKind.entries.firstOrNull { it.segment == hits.groupValues[1].lowercase() } ?: return null
     return ShareTarget(kind, hits.groupValues[2])

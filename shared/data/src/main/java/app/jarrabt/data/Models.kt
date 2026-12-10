@@ -50,6 +50,8 @@ data class Place(
     /** Version of the document when it was read (Firestore `updatedAt`, 0 when absent). Manage sends it back so a save over someone else's newer edit is caught. */
     val updatedAtSeconds: Long = 0L,
     val updatedAtNanos: Int = 0,
+    /** When the place was added (Firestore `createdAt`, 0 when absent). Orders «أماكن جديدة» on the home screen. */
+    val createdAtMillis: Long = 0L,
 )
 
 enum class PlaceSort { TOP, NEWEST }
@@ -95,5 +97,6 @@ fun DocumentSnapshot.toPlace(): Place? {
         amenities = sanitizeAmenities((get("amenities") as? List<*>)?.filterIsInstance<String>().orEmpty()),
         updatedAtSeconds = getTimestamp("updatedAt")?.seconds ?: 0L,
         updatedAtNanos = getTimestamp("updatedAt")?.nanoseconds ?: 0,
+        createdAtMillis = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
     )
 }

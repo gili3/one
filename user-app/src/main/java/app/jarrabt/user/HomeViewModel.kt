@@ -9,12 +9,13 @@ import app.jarrabt.data.ExperiencesRepository
 import app.jarrabt.data.EventsRepository
 import app.jarrabt.data.Geohash
 import app.jarrabt.data.Place
-import app.jarrabt.data.PlaceSort
+import app.jarrabt.data.HOME_STRIP_SIZE
 import app.jarrabt.data.PlacesRepository
 import app.jarrabt.data.Taxon
-import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,21 +27,22 @@ const val HOME_NEARBY_RADIUS_M = 10_000.0
 /** Upcoming events read for the home list (one query); beyond this the Search tab's events chip covers the rest. */
 const val HOME_EVENTS_CAP = 50L
 
+/** Places read per strip on the home screen (the strips show [HOME_STRIP_SIZE]); the full lists read more. */
+private const val HOME_READ_LIMIT = 40L
+
 data class NearbyItem(val place: Place, val distanceM: Double)
 
 data class HomeUi(
     /** Active cities; the chips row shows only when there is more than one (U-05). */
     val cities: List<Taxon> = emptyList(),
     val cityId: String? = null,
+    /** edit.md §2.2: rated places only, best first (Bayesian); empty hides the section. */
     val top: List<Place> = emptyList(),
+    /** edit.md §2.3: places with no ratings yet, newest first; empty hides the section. */
+    val newPlaces: List<Place> = emptyList(),
     val categoryNames: Map<String, String> = emptyMap(),
     val loading: Boolean = true,
     val failed: Boolean = false,
-    /** Next page of the top-rated list is being fetched. */
-    val loadingMore: Boolean = false,
-    val loadMoreFailed: Boolean = false,
-    /** True once the last page of top-rated places has been read. */
-    val topEndReached: Boolean = false,
     /** null = location not known yet (permission not granted / not fetched). */
     val nearby: List<NearbyItem>? = null,
     val nearbyLoading: Boolean = false,
@@ -67,11 +69,9 @@ class HomeViewModel(
     private var lastLocation: Pair<Double, Double>? = null
     private var cityId: String? = null
     private var chosenCityId: String? = null // the user's pick survives reloads; null = first city
-    private var topCursor: DocumentSnapshot? = null
     private var loadJob: Job? = null // switching city quickly: only the latest load may write
     private var eventsJob: Job? = null
     private var latestJob: Job? = null
-    private var moreJob: Job? = null // a late page of an older load must never be appended to a fresh list
 
     init { load() }
 
@@ -85,26 +85,28 @@ class HomeViewModel(
     }
 
     fun load() {
-        moreJob?.cancel()
-        topCursor = null
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _ui.update { it.copy(loading = true, failed = false, loadingMore = false, loadMoreFailed = false, topEndReached = false, eventsLoading = true, eventsFailed = false) }
+            _ui.update { it.copy(loading = true, failed = false, eventsLoading = true, eventsFailed = false) }
             try {
                 val categories = repo.categories()
                 val cities = repo.cities()
                 val city = cities.firstOrNull { it.id == chosenCityId } ?: cities.firstOrNull()
                 cityId = city?.id
                 // The nearby list is city-independent (distance), so only the city's lists restart.
-                _ui.update { it.copy(cities = cities, cityId = city?.id, top = emptyList(), events = emptyList()) }
+                _ui.update { it.copy(cities = cities, cityId = city?.id, top = emptyList(), newPlaces = emptyList(), events = emptyList()) }
                 loadEvents()
                 loadLatest()
-                val first = city?.let { repo.page(it.id, null, PlaceSort.TOP, null) }
-                topCursor = first?.cursor
+                // Both place strips are read together; each reads only the strip's share of the city's places.
+                val (top, fresh) = if (city == null) emptyList<Place>() to emptyList() else coroutineScope {
+                    val t = async { repo.topRated(city.id, HOME_READ_LIMIT) }
+                    val n = async { repo.newPlaces(city.id, HOME_READ_LIMIT) }
+                    t.await() to n.await()
+                }
                 _ui.update {
                     it.copy(
-                        top = first?.places.orEmpty(), categoryNames = categories.associate { c -> c.id to c.name },
-                        loading = false, topEndReached = first?.endReached ?: true,
+                        top = top.take(HOME_STRIP_SIZE), newPlaces = fresh.take(HOME_STRIP_SIZE),
+                        categoryNames = categories.associate { c -> c.id to c.name }, loading = false,
                     )
                 }
             } catch (e: CancellationException) {
@@ -116,33 +118,6 @@ class HomeViewModel(
                     val base = u.copy(loading = false, failed = true)
                     if (cityId == null) base.copy(eventsLoading = false, eventsFailed = true) else base
                 }
-            }
-        }
-    }
-
-    /**
-     * Next page of the top-rated list, called when the list scrolls near its end. After a failure it stops on its own
-     * (otherwise a dead connection would retry in a loop) and waits for the retry button, which passes [manual].
-     */
-    fun loadMore(manual: Boolean = false) {
-        val s = _ui.value
-        val city = cityId ?: return
-        if (s.loading || s.failed || s.loadingMore || s.topEndReached) return
-        if (s.loadMoreFailed && !manual) return
-        moreJob = viewModelScope.launch {
-            _ui.update { it.copy(loadingMore = true, loadMoreFailed = false) }
-            try {
-                val page = repo.page(city, null, PlaceSort.TOP, topCursor)
-                topCursor = page.cursor ?: topCursor
-                _ui.update { u ->
-                    val known = u.top.mapTo(HashSet<String>()) { p -> p.id }
-                    u.copy(top = u.top + page.places.filter { p -> p.id !in known }, loadingMore = false, topEndReached = page.endReached)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ErrorReason.record("home.more", e)
-                _ui.update { it.copy(loadingMore = false, loadMoreFailed = true) }
             }
         }
     }
