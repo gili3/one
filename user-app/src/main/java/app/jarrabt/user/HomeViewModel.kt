@@ -148,7 +148,7 @@ class HomeViewModel(
         latestJob = viewModelScope.launch {
             _ui.update { it.copy(latestLoading = true, latestFailed = false) }
             try {
-                val page = r.feed(top = false, cursor = null)
+                val page = r.feed(cursor = null)
                 _ui.update { it.copy(latest = page.items, latestLoading = false) }
             } catch (e: CancellationException) {
                 throw e

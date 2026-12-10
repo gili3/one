@@ -45,7 +45,7 @@ class ExploreRepository(private val db: FirebaseFirestore, private val experienc
 
     /** «الأحدث»: approved experiences, newest first, paged by cursor. */
     suspend fun latest(cursor: DocumentSnapshot?): ExplorePage {
-        val page = experiences.feed(top = false, cursor = cursor)
+        val page = experiences.feed(cursor = cursor)
         return ExplorePage(page.items.filter { it.isExploreEligible() }, null, page.cursor, page.endReached)
     }
 }

@@ -48,25 +48,9 @@ class ExperiencesRepository(
             .orderBy("createdAt", Query.Direction.DESCENDING).limit(limit)
             .get().await().documents.mapNotNull { it.toExperience() }
 
-    /**
-     * Ratings screen: approved experiences of a place, optionally of one star level, newest first or best first.
-     * Indexes: placeId+status+createdAt, placeId+status+rating(+createdAt). Best-first only applies to the unfiltered list.
-     */
-    suspend fun forPlaceRated(placeId: String, star: Int?, topFirst: Boolean, cursor: DocumentSnapshot?): ExperiencePage {
-        var q: Query = col.whereEqualTo("placeId", placeId).whereEqualTo("status", "approved")
-        if (star != null) q = q.whereEqualTo("rating", star)
-        q = if (star == null && topFirst) q.orderBy("rating", Query.Direction.DESCENDING).orderBy("createdAt", Query.Direction.DESCENDING)
-        else q.orderBy("createdAt", Query.Direction.DESCENDING)
-        if (cursor != null) q = q.startAfter(cursor)
-        val snap = q.limit(PAGE_SIZE).get().await()
-        return ExperiencePage(snap.documents.mapNotNull { it.toExperience() }, snap.documents.lastOrNull(), snap.size() < PAGE_SIZE)
-    }
-
-    /** Global feed of approved experiences: newest (index status+createdAt) or top rated (status+rating+createdAt). */
-    suspend fun feed(top: Boolean, cursor: DocumentSnapshot?): ExperiencePage {
-        var q: Query = col.whereEqualTo("status", "approved")
-        q = if (top) q.orderBy("rating", Query.Direction.DESCENDING).orderBy("createdAt", Query.Direction.DESCENDING)
-        else q.orderBy("createdAt", Query.Direction.DESCENDING)
+    /** Global feed of approved experiences, newest first (index status+createdAt). */
+    suspend fun feed(cursor: DocumentSnapshot?): ExperiencePage {
+        var q: Query = col.whereEqualTo("status", "approved").orderBy("createdAt", Query.Direction.DESCENDING)
         if (cursor != null) q = q.startAfter(cursor)
         val snap = q.limit(PAGE_SIZE).get().await()
         return ExperiencePage(snap.documents.mapNotNull { it.toExperience() }, snap.documents.lastOrNull(), snap.size() < PAGE_SIZE)

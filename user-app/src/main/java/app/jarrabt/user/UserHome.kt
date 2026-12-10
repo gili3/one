@@ -74,7 +74,6 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     androidx.compose.runtime.LaunchedEffect(session.uid) { if (!session.isGuest) NotificationSync(appContext).sync(session.uid) }
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
-    var ratingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     // edit.md §4: the experience detail; it is drawn above the place page (or the home) it was opened from, so back returns there.
     var openExperience by rememberSaveable { mutableStateOf<String?>(null) }
@@ -96,7 +95,7 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
     androidx.compose.runtime.LaunchedEffect(link) {
         if (link == null) return@LaunchedEffect
         editOpen = false; blockedOpen = false; settingsOpen = false; suggestOpen = false; mineOpen = false; notifsOpen = false; myExpOpen = false
-        writeFor = null; ratingsFor = null; commentsFor = null
+        writeFor = null; commentsFor = null
         openExperience = null; viewAll = null
         when (link.kind) {
             ShareKind.PLACE -> { openEvent = null; openPlace = link.id }
@@ -147,23 +146,16 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
         return
     }
     BackHandler(enabled = commentsFor != null) { commentsFor = null }
-    BackHandler(enabled = ratingsFor != null && commentsFor == null) { ratingsFor = null }
-    BackHandler(enabled = writeFor != null && commentsFor == null && ratingsFor == null) { writeFor = null }
+    BackHandler(enabled = writeFor != null && commentsFor == null) { writeFor = null }
     BackHandler(enabled = openExperience != null && commentsFor == null) { openExperience = null }
-    BackHandler(enabled = openPlace != null && openExperience == null && writeFor == null && commentsFor == null && ratingsFor == null) { openPlace = null }
+    BackHandler(enabled = openPlace != null && openExperience == null && writeFor == null && commentsFor == null) { openPlace = null }
     // An event detail closes after the place it may have opened (place screens take precedence below).
-    BackHandler(enabled = viewAll != null && openPlace == null && openExperience == null && openEvent == null && commentsFor == null && ratingsFor == null && writeFor == null) { viewAll = null }
-    BackHandler(enabled = openEvent != null && openPlace == null && openExperience == null && writeFor == null && commentsFor == null && ratingsFor == null) { openEvent = null }
+    BackHandler(enabled = viewAll != null && openPlace == null && openExperience == null && openEvent == null && commentsFor == null && writeFor == null) { viewAll = null }
+    BackHandler(enabled = openEvent != null && openPlace == null && openExperience == null && writeFor == null && commentsFor == null) { openEvent = null }
 
     val commentsId = commentsFor
     if (commentsId != null) {
         CommentsScreen(experienceId = commentsId, session = session, onBack = { commentsFor = null })
-        return
-    }
-
-    val ratingsId = ratingsFor
-    if (ratingsId != null) {
-        RatingsScreen(placeId = ratingsId, session = session, onBack = { ratingsFor = null }, onOpenComments = { commentsFor = it }, onOpenExperience = { openExperience = it })
         return
     }
 
@@ -194,7 +186,7 @@ private fun UserHomeContent(session: AuthState.SignedIn, authVm: AuthViewModel, 
         ) { padding ->
             PlaceDetailScreen(
                 placeId = openId, session = session, onBack = { openPlace = null },
-                onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it }, onOpenRatings = { ratingsFor = openId },
+                onWriteExperience = { writeFor = openId }, onOpenComments = { commentsFor = it },
                 // The event screen links back to the place, so the place is closed rather than stacked under it.
                 onOpenEvent = { openPlace = null; openEvent = it },
                 modifier = Modifier.padding(padding), onOpenExperience = { openExperience = it },

@@ -1280,7 +1280,7 @@ test('ratings: the rate limit (30 / 10 min) stops the 31st write and the counter
   await assertFails(b.commit());
 });
 
-test('ratings: a profile can list and count its own ratings, never someone else\'s; moderators read all', async () => {
+test('ratings: a profile can list and count its own ratings, never someone else\'s; moderators list all', async () => {
   await assertSucceeds(put(as('u1'), 'ratings/p1_u1', rt('u1')));
   await assertSucceeds(getDocs(query(collection(as('u1'), 'ratings'), where('userId', '==', 'u1'))));
   const n = await assertSucceeds(getCountFromServer(query(collection(as('u1'), 'ratings'), where('userId', '==', 'u1'))));
@@ -1288,7 +1288,10 @@ test('ratings: a profile can list and count its own ratings, never someone else\
   await assertFails(getDocs(query(collection(as('u2'), 'ratings'), where('userId', '==', 'u1'))));
   await assertFails(getDocs(collection(as('u2'), 'ratings')));
   await assertSucceeds(getDoc(doc(staff(['experiences.moderate']), 'ratings/p1_u1')));
-  await assertFails(getDoc(doc(staff(['places.write']), 'ratings/p1_u1')));
+  // edit.md §8: a single rating is public to every signed-in account, staff included; only the unbounded list stays with moderators.
+  await assertSucceeds(getDoc(doc(staff(['places.write']), 'ratings/p1_u1')));
+  await assertSucceeds(getDocs(collection(staff(['experiences.moderate']), 'ratings')));
+  await assertFails(getDocs(collection(staff(['places.write']), 'ratings')));
 });
 
 test('ratings: the place aggregates stay function-only (a rating write cannot touch them)', async () => {

@@ -40,7 +40,7 @@ class LatestExperiencesViewModel(private val repo: ExperiencesRepository = Exper
         job = viewModelScope.launch {
             _ui.update { it.copy(loading = true, failed = false, loadingMore = false, loadMoreFailed = false, endReached = false) }
             try {
-                val page = repo.feed(top = false, cursor = null)
+                val page = repo.feed(cursor = null)
                 cursor = page.cursor
                 _ui.update { it.copy(items = page.items, loading = false, endReached = page.endReached) }
             } catch (e: CancellationException) {
@@ -60,7 +60,7 @@ class LatestExperiencesViewModel(private val repo: ExperiencesRepository = Exper
         job = viewModelScope.launch {
             _ui.update { it.copy(loadingMore = true, loadMoreFailed = false) }
             try {
-                val page = repo.feed(top = false, cursor = cursor)
+                val page = repo.feed(cursor = cursor)
                 cursor = page.cursor ?: cursor
                 _ui.update { u ->
                     val known = u.items.mapTo(HashSet<String>()) { it.id }

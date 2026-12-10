@@ -116,7 +116,7 @@ private enum class PlaceTab { OVERVIEW, EXPERIENCES }
 @Composable
 fun PlaceDetailScreen(
     placeId: String, session: AuthState.SignedIn, onBack: () -> Unit, onWriteExperience: () -> Unit,
-    onOpenComments: (String) -> Unit, onOpenRatings: () -> Unit, onOpenEvent: (String) -> Unit,
+    onOpenComments: (String) -> Unit, onOpenEvent: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenExperience: (String) -> Unit = {},
 ) {

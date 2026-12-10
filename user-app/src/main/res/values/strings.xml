@@ -10,7 +10,6 @@
     <string name="search_hint">ابحث عن مكان</string>
     <string name="chip_all">الكل</string>
     <string name="sort_top">الأعلى تقييماً</string>
-    <string name="sort_newest">الأحدث</string>
     <string name="load_more">عرض المزيد</string>
     <string name="empty_places">لا توجد أماكن مطابقة بعد</string>
     <string name="no_city">لم تُضَف مدن بعد</string>
@@ -157,8 +156,6 @@
     <string name="blocked_empty">لا يوجد مستخدمون محظورون</string>
     <string name="blocked_unknown">مستخدم</string>
     <string name="unblock_action">فك الحظر</string>
-    <string name="ratings_title">التقييمات</string>
-    <string name="ratings_empty">لا توجد تجارب بهذا التقييم</string>
     <string name="btn_see_ratings">عرض كل المراجعات</string>
     <string name="saved_empty">لم تحفظ أي مكان بعد</string>
     <string name="map_latest_experiences">آخر التجارب</string>
